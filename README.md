@@ -13,4 +13,4 @@ Live: https://peppajoke.github.io/guild-base/
 
 ## Credits
 
-Fan project, not affiliated with or endorsed by Blizzard Entertainment. World of Warcraft, character renders and game data are property of Blizzard Entertainment, Inc. Item and spell icons are loaded from Wowhead's CDN. three.js is MIT licensed. Metamorphous and Alegreya Sans are under the SIL Open Font License (`docs/fonts/OFL.txt`). The camp, spirit wolf, stand-in figures and guild mark are original.
+Fan project, not affiliated with or endorsed by Blizzard Entertainment. World of Warcraft, character renders and game data are property of Blizzard Entertainment, Inc. Item and spell icons are loaded from Wowhead's CDN. three.js is MIT licensed. Metamorphous and Alegreya Sans are under the SIL Open Font License (`docs/fonts/OFL.txt`). The camp, stand-in figures and guild mark are original.
