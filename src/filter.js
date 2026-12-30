@@ -69,7 +69,7 @@ export function createFilter(members) {
     for (const [k, v, box] of boxes) box.checked = on[k].has(v);
     for (const [k] of GROUPS) { const c = on[k].size; all += c; tags[k].textContent = c ? c : ''; buttons[k].classList.toggle('set', c > 0); }
     tags.all.textContent = all || ''; buttons.all.classList.toggle('set', all > 0); $('rFilter').textContent = all ? `Filter (${all})` : 'Filter';
-    say.textContent = n ? line : 'Nobody matches'; $('fstat').textContent = active ? line : ''; $('fclear').hidden = !active; panel.querySelector('.fclear').hidden = !active;
+    say.textContent = n ? line : 'Nobody matches'; $('fstat').textContent = active ? `Filter on: ${line}` : ''; $('fclear').hidden = !active; panel.querySelector('.fclear').hidden = !active;
     document.body.classList.toggle('filtering', active); $('nomatch').hidden = n > 0;
   }
   read(); update(true); addEventListener('popstate', () => { read(); update(true); });

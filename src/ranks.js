@@ -1,8 +1,10 @@
-// In-game rank names, highest first. Position = the rank number Blizzard's API returns (0 = guild master).
-// Everyone past the end of the list shares the ground level as BELOW. To shift the names by one, add or remove an entry here.
+// In-game rank names, highest first. Position = the level in the stronghold; LEVEL below maps Blizzard's API rank numbers (0 = guild master) onto it.
+// Everyone past the end of the list shares the ground level as BELOW. To move an API rank, change LEVEL.
 export const RANK_NAMES = ['Commander', 'Captain', 'Officer', 'Sergeant'];
 const BELOW = 'Member';
-export const tierOf = rank => Math.min(rank, RANK_NAMES.length); // which level of the stronghold an API rank stands on
+// API rank -> level. API ranks 1 and 2 both stand on the Captain level (rank 1 is only used by a bank alt).
+const LEVEL = [0, 1, 1, 2, 3];
+export const tierOf = rank => LEVEL[rank] ?? RANK_NAMES.length;
 export const isGround = tier => tier >= RANK_NAMES.length;
 export const rankName = tier => RANK_NAMES[tier] ?? BELOW;
 

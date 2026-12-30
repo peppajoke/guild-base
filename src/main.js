@@ -81,7 +81,7 @@ function start() {
   // cutouts stand nearly upright, so heads clear the level behind, and are stretched to cancel the camera's foreshortening
   const LEAN = 0.12, TALL = 1 / Math.cos(PITCH - LEAN), loader = new THREE.TextureLoader(), names = $('names');
   // people outside the filter stay exactly where they are, turned to shadow
-  function shade(p) { const off = !filter.matches(p.m); if (p.dim) p.dim.value = off ? 1 : 0; if (p.fig) p.fig.material.color.setScalar(off ? 0.22 : 1); }
+  function shade(p) { const off = !filter.matches(p.m); if (p.dim) p.dim.value = off ? 1 : 0; if (p.fig) p.fig.material.color.setScalar(off ? 0.5 : 1); }
   people.forEach((p, i) => {
     discs.setMatrixAt(i, new THREE.Matrix4().makeScale(p.size, 1, p.size).setPosition(p.x, p.y + 0.12, p.z));
     p.g = new THREE.Group(); p.g.position.set(p.x, p.y, p.z); scene.add(p.g);
@@ -98,9 +98,9 @@ function start() {
       mat.onBeforeCompile = s => {
         s.uniforms.edge = p.edge; s.uniforms.dim = p.dim; s.uniforms.px = { value: new THREE.Vector2(6 / w, 6 / ph) };
         s.fragmentShader = 'uniform vec4 edge; uniform vec2 px; uniform float dim;\n' + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
-          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.3,.59,.11)))*vec3(.2,.17,.19),dim);
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.3,.59,.11)))*vec3(.55,.5,.5),dim*.8);
           if(edge.a>0.){ float a=0.; for(int i=0;i<12;i++){ float r=float(i)*.5236; a=max(a,texture2D(map,vMapUv+vec2(cos(r),sin(r))*px).a); } a=smoothstep(.25,.75,a); diffuseColor=vec4(mix(edge.rgb,diffuseColor.rgb,smoothstep(.35,.85,diffuseColor.a)),max(a,diffuseColor.a)); }
-          diffuseColor.a*=1.-dim*.35;`);
+          diffuseColor.a*=1.-dim*.2;`);
       };
       p.bill = new THREE.Mesh(geo, mat); p.bill.rotation.x = -LEAN; p.bill.scale.y = TALL; p.g.add(p.bill); p.mask = mask(t.image); fresh = true;
     }, undefined, standInFigure);
