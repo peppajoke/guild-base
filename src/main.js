@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { AREAS, PITCH, RX, arrange, buildWorld } from './world.js';
+import { AREAS, PITCH, RX, RZ, arrange, buildWorld } from './world.js';
 import { buildFx, tickRune } from './fx.js';
 import { classColor, figure, portrait } from './figures.js';
 import { $, h, initRoster, drawer, inspect as openInspect, inspectOpen, rankName, hideTip } from './ui.js';
@@ -101,7 +101,8 @@ function start() {
   const tmp = new THREE.Vector3(), copy = v => ({ x: v.x, z: v.z, d: v.d });
   function limit(v) { // zoomed right out the view is locked on the camp; zooming in frees it to pan as far as the edge
     v.d = clamp(v.d, near(), fit.d); const k = Math.min(1, (1 - v.d / fit.d) * 2.5);
-    v.x = clamp(v.x, fit.x - RX * k, fit.x + RX * k); v.z = clamp(v.z, fit.z - 26 * k, fit.z + 26 * k); return v;
+const dx = v.x - fit.x, dz = v.z - fit.z, over = Math.hypot(dx / (RX * 0.84), dz / (RZ * 0.84)); // stay inside the camp's oval
+    if (over > k) { v.x = fit.x + dx * k / over; v.z = fit.z + dz * k / over; } return v;
   }
   function pose(v) { cam.position.set(v.x, SIN * v.d, v.z + COS * v.d); cam.lookAt(v.x, 0, v.z); cam.updateMatrixWorld(); }
   const toScreen = v => { tmp.copy(v).project(cam); return [(tmp.x + 1) / 2 * W, (1 - tmp.y) / 2 * H]; };
