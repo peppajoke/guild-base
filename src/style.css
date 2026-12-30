@@ -149,7 +149,7 @@ details ul{columns:2;padding:4px 0 6px 18px;font-size:15px}
   #top{gap:8px;padding-left:12px;padding-right:10px}#top>img{display:none}#top p span{white-space:nowrap}nav{gap:6px}nav button{padding:8px 13px}
   #top h1{font-size:17px;white-space:nowrap}#top p{font-size:14px}
   #roster{width:100vw;border-left:0}
-  #areas{flex-wrap:nowrap;width:100%;gap:4px}#areas button{flex:1 1 0;min-width:0;padding:3px 0;min-height:50px;flex-direction:column;gap:0;font-size:14px}#areas i{font-size:13px;line-height:1}#areas .crest{width:27px;height:27px;margin:0}.long{display:none}.short{display:inline}.crest.big{width:44px;height:44px}#bar{gap:6px;padding-left:8px;padding-right:8px}#legal{font-size:13px}#hint{font-size:15px}
+  #areas{flex-wrap:nowrap;width:100%;gap:4px}#areas button{flex:1 1 0;min-width:0;padding:3px 0;min-height:50px;flex-direction:column;gap:0;font-size:14px}#areas i{font-size:13px;line-height:1}#areas .crest{width:27px;height:27px;margin:0}#areas button:first-child{flex:0 0 44px}#areas button:first-child .long{display:none}.short{display:inline}#areas i{display:none}#areas:has(button:nth-child(6)) button{font-size:12px}.crest.big{width:44px;height:44px}#bar{gap:6px;padding-left:8px;padding-right:8px}#legal{font-size:13px}#hint{font-size:15px}
   #inspect{width:100vw;height:100dvh;border-radius:0;border-width:3px 0 0}
   dialog header{padding:12px 12px 4px}.ttl h2{font-size:23px}.ttl p{font-size:16px}
   .tabs{padding:0 6px}.tabs button{flex:1;padding:9px 4px}.pane{padding:12px}
@@ -159,6 +159,6 @@ details ul{columns:2;padding:4px 0 6px 18px;font-size:15px}
   .trees,.profs,.nogear{grid-template-columns:1fr;gap:16px}.tg{grid-template-columns:repeat(4,52px);justify-content:space-around}
   #nogl{display:none}
 }
-@media(max-height:500px){#areas{flex-wrap:nowrap;width:100%;gap:4px}#areas button{flex:1 1 0;min-width:0;padding:3px 0;min-height:38px;flex-direction:row;gap:0;font-size:14px}#areas i{font-size:13px;line-height:1}#areas .crest{width:27px;height:27px;margin:0}.long{display:none}.short{display:inline}#hint,.flat #hint{display:none}.pic img{max-height:60dvh}}
+@media(max-height:500px){#areas{flex-wrap:nowrap;width:100%;gap:4px}#areas button{flex:1 1 0;min-width:0;padding:3px 0;min-height:38px;flex-direction:row;gap:0;font-size:14px}#areas i{font-size:13px;line-height:1}#areas .crest{width:27px;height:27px;margin:0}#areas button:first-child{flex:0 0 44px}#areas button:first-child .long{display:none}.short{display:inline}#areas i{display:none}#areas:has(button:nth-child(6)) button{font-size:12px}#hint,.flat #hint{display:none}.pic img{max-height:60dvh}}
 .flat #view,.flat #hint,.flat #areas{display:none}
 @media(prefers-reduced-motion:reduce){#roster,#roster.open,#loading{transition:none}}

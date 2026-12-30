@@ -20,7 +20,7 @@ const SLOT = { HEAD: 'Head', NECK: 'Neck', SHOULDER: 'Shoulder', BACK: 'Back', C
 const LEFT = ['HEAD', 'NECK', 'SHOULDER', 'BACK', 'CHEST', 'SHIRT', 'TABARD', 'WRIST'], RIGHT = ['HANDS', 'WAIST', 'LEGS', 'FEET', 'FINGER_1', 'FINGER_2', 'TRINKET_1', 'TRINKET_2'], ARMS = ['MAIN_HAND', 'OFF_HAND', 'RANGED', 'AMMO'];
 const ICON = 'https://wow.zamimg.com/images/wow/icons/large/';
 
-const RANK_NOTE = 'Blizzard publishes rank numbers, not titles. 0 is the guild master.';
+const RANK_NOTE = 'Guild rank';
 export const crestImg = (rank, cls = '') => h('img', { class: `crest ${cls}`, src: crestUrl(rank), alt: '' });
 
 /** Icon tile. If the icon CDN fails, the first letter stands in. */
@@ -69,7 +69,7 @@ function itemTip(i) {
 }
 
 // ---------- roster ----------
-const uniqRanks = l => [...new Set(l.map(m => m.rank))].sort((a, b) => a - b);
+const uniqRanks = l => [...new Set(l.map(m => m.tier))].sort((a, b) => a - b);
 export function initRoster(data, { choose, thumb }) {
   const list = $('list'), q = $('q'), fc = $('fClass'), fl = $('fLevel'), fp = $('fProf'), count = $('count');
   const uniq = a => [...new Set(a)].sort();
@@ -77,7 +77,7 @@ export function initRoster(data, { choose, thumb }) {
   for (const p of uniq(data.members.flatMap(m => (m.profs || []).map(x => x[0])))) fp.append(h('option', { value: p }, p));
   const rows = data.members.map(m => {
     const im = h('span', { class: 'thumb', style: { '--c': classColor(m.cls) } });
-    const go = h('button', { class: 'go', 'aria-label': `Inspect ${m.name}, level ${m.level} ${m.race} ${m.cls}, ${rankName(m.rank)}`, onclick: () => choose(m.id) }, im,
+    const go = h('button', { class: 'go', 'aria-label': `Inspect ${m.name}, level ${m.level} ${m.race} ${m.cls}, ${rankName(m.tier)}`, onclick: () => choose(m.id) }, im,
       h('span', { class: 'who' }, h('b', { style: { color: classColor(m.cls) } }, m.name), h('small', {}, `${m.level} ${m.race} ${m.cls}`), h('small', { class: 'dim prof' })));
     const li = h('li', {}, go);
     const text = [m.name, m.name.normalize('NFKD').replace(/[\u0300-\u036f]/g, ''), m.race, m.cls, m.spec, ...(m.profs || []).map(p => p[0])].join(' ').toLowerCase();
@@ -94,7 +94,7 @@ export function initRoster(data, { choose, thumb }) {
       r.li.hidden = !ok; n += ok;
       r.note.textContent = p ? `${p[0]} ${p[1]}/${p[2]}` : r.m.spec || '';
     }
-for (const g of heads) { const l = rows.filter(r => r.m.rank === g.rank), on = l.filter(r => !r.li.hidden).length; if (fp.value) l.sort((a, b) => skill(b.m) - skill(a.m)); g.li.hidden = !on; g.li.lastChild.textContent = on; list.append(g.li, ...l.map(r => r.li)); }
+for (const g of heads) { const l = rows.filter(r => r.m.tier === g.rank), on = l.filter(r => !r.li.hidden).length; if (fp.value) l.sort((a, b) => skill(b.m) - skill(a.m)); g.li.hidden = !on; g.li.lastChild.textContent = on; list.append(g.li, ...l.map(r => r.li)); }
     count.textContent = n === rows.length ? `${n} members` : `${n} of ${rows.length} members`; $('none').hidden = n > 0;
   };
   const skill = m => ((m.profs || []).find(x => x[0] === fp.value) || [0, -1])[1];
@@ -152,7 +152,7 @@ export async function inspect(m, { step, picture, goTo, onClose }) {
   const bar = h('div', { class: 'tabs', role: 'tablist', onkeydown: e => { const i = tabs.indexOf(document.activeElement), d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d && i >= 0) { const n = tabs[(i + d + 3) % 3]; n.click(); n.focus(); } } }, tabs);
   const url = `https://worldofwarcraft.blizzard.com/forever/us/armory/character/${encodeURIComponent(m.slug)}`;
   dlg.style.setProperty('--c', classColor(m.cls));
-  dlg.replaceChildren(h('header', {}, crestImg(m.rank, 'big'), h('div', { class: 'ttl' }, h('h2', { id: 'iname' }, m.name), h('p', {}, `Level ${m.level} ${m.race} `, h('b', {}, m.cls), h('span', { class: 'rank', title: RANK_NOTE, style: { '--r': rankColor(m.rank) } }, `  ·  ${rankName(m.rank)}`), m.spec && h('span', { class: 'dim' }, `  ·  ${m.spec}`))),
+  dlg.replaceChildren(h('header', {}, crestImg(m.tier, 'big'), h('div', { class: 'ttl' }, h('h2', { id: 'iname' }, m.name), h('p', {}, `Level ${m.level} ${m.race} `, h('b', {}, m.cls), h('span', { class: 'rank', title: RANK_NOTE, style: { '--r': rankColor(m.tier) } }, `  ·  ${rankName(m.tier)}`), m.spec && h('span', { class: 'dim' }, `  ·  ${m.spec}`))),
     h('div', { class: 'acts' }, h('button', { type: 'button', class: 'sq', 'aria-label': 'Previous member', onclick: () => step(-1) }, '‹'), h('button', { type: 'button', class: 'sq', 'aria-label': 'Next member', onclick: () => step(1) }, '›'), h('button', { type: 'button', class: 'sq', id: 'iclose', 'aria-label': 'Close', onclick: () => dlg.close() }, '✕'))),
     bar, body, h('footer', {}, h('button', { type: 'button', class: 'mini', onclick: () => { dlg.close(); goTo(m.id); } }, 'Find in camp'), m.img && h('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, 'Official armory page')));
   dlg.onclose = () => { token++; hideTip(); onClose(); back?.focus?.({ preventScroll: true }); };

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { buildWorld } from './world.js';
 import { PITCH, plan } from './layout.js';
-import { rankColor, rankName } from './ranks.js';
+import { rankColor, rankName, tierOf } from './ranks.js';
 import { buildFx, tickRune } from './fx.js';
 import { classColor, figure, portrait } from './figures.js';
 import { $, h, initRoster, drawer, inspect as openInspect, inspectOpen, crestImg } from './ui.js';
@@ -15,6 +15,7 @@ if (!data) { $('loading').replaceChildren(h('p', {}, 'The roster could not be lo
 $('meta').textContent = `${data.count} members · ${data.faction} · ${data.ruleset}`;
 $('asof').textContent = `Data as of ${data.asOfText}`;
 
+for (const m of data.members) m.tier = tierOf(m.rank); // members arrive sorted by rank, then level
 const byId = new Map(data.members.map(m => [m.id, m]));
 const standIns = new Map();
 const standIn = m => { const k = `${m.race}|${m.cls}`; if (!standIns.has(k)) { let u = ''; try { u = portrait(m.race, m.cls); } catch { /* no WebGL: the class initial shows instead */ } standIns.set(k, u); } return standIns.get(k); };
@@ -50,7 +51,7 @@ addEventListener('keydown', e => {
 function card(m, x, y) {
   const c = $('card'); c.hidden = !m; if (!m) return;
   c.style.setProperty('--c', classColor(m.cls));
-  c.replaceChildren(...[h('b', {}, m.name), h('span', {}, `Level ${m.level} ${m.race} ${m.cls}`), h('span', { class: 'cr', style: { '--r': rankColor(m.rank) } }, crestImg(m.rank), rankName(m.rank)), m.spec && h('span', { class: 'dim' }, m.spec), h('span', { class: 'hint' }, 'Click to inspect')].filter(Boolean));
+  c.replaceChildren(...[h('b', {}, m.name), h('span', {}, `Level ${m.level} ${m.race} ${m.cls}`), h('span', { class: 'cr', style: { '--r': rankColor(m.tier) } }, crestImg(m.tier), rankName(m.tier)), m.spec && h('span', { class: 'dim' }, m.spec), h('span', { class: 'hint' }, 'Click to inspect')].filter(Boolean));
   const w = c.offsetWidth, t = c.offsetHeight;
   c.style.left = `${x + 18 + w > innerWidth - 8 ? x - w - 18 : x + 18}px`; c.style.top = `${clamp(y + 14, 8, innerHeight - t - 8)}px`;
 }
@@ -67,7 +68,7 @@ function start() {
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(22, 1, 5, 900), TAN = Math.tan(11 * Math.PI / 180), SIN = Math.sin(PITCH), COS = Math.cos(PITCH);
 
   // ---------- people: levels come straight from the live rank of whoever is on the roster ----------
-  const ranks = [...new Set(data.members.map(m => m.rank))].sort((a, b) => a - b).map(rank => ({ rank, list: data.members.filter(m => m.rank === rank).map(m => ({ m, w: m.img ? m.img.w / 1200 * PX : 2.2, h: m.img ? m.img.k * PX : 3.1 })) }));
+  const ranks = [...new Set(data.members.map(m => m.tier))].sort((a, b) => a - b).map(rank => ({ rank, list: data.members.filter(m => m.tier === rank).map(m => ({ m, w: m.img ? m.img.w / 1200 * PX : 2.2, h: m.img ? m.img.k * PX : 3.1 })) }));
   const L = plan(ranks, innerWidth - 20, innerHeight - $('top').offsetHeight - (innerWidth < 800 || innerHeight < 500 ? 90 : 100));
   const people = L.tiers.flatMap(t => t.folk.map(f => ({ m: f.p.m, w: f.p.w * f.size, h: f.p.h * f.size, size: f.size, x: f.x, y: f.y, z: f.z, tier: t })));
   const world = buildWorld(scene, touch, L), fxTime = buildFx(scene), slopeY = z => L.y0 + L.slope * z, RISE = SIN - L.slope * COS; // RISE: screen metres per metre of z along the slope
@@ -136,12 +137,12 @@ const dx = v.x - fit.x, dz = v.z - fit.z, over = Math.hypot(dx / (L.hw + 7), dz 
   }
   function interrupt() { if (glide) { const g = glide; glide = null; g.done(false); } atHome = false; mark(null); }
   const whole = () => { focus = null; const p = moveTo(copy(fit), false, 'all'); atHome = scale(fit.d) >= 6; return p; };
-  camp = { show(id, instant) { const p = byPerson.get(id); focus = p; $('live').textContent = `${p.m.name}, ${rankName(p.m.rank)}`; return moveTo({ x: p.x, z: onSlope(p.y + p.h * 0.45 * COS, p.z - p.h * 0.3), d: H / 2 / TAN / (W < 800 ? 42 : 52) }, instant); } };
+  camp = { show(id, instant) { const p = byPerson.get(id); focus = p; $('live').textContent = `${p.m.name}, ${rankName(p.m.tier)}`; return moveTo({ x: p.x, z: onSlope(p.y + p.h * 0.45 * COS, p.z - p.h * 0.3), d: H / 2 / TAN / (W < 800 ? 42 : 52) }, instant); } };
 
   const buttons = new Map(), addButton = (id, label, name, go) => { const e = h('button', { type: 'button', onclick: go, 'aria-label': label, title: label, 'aria-pressed': 'false' }, ...name); buttons.set(id, e); $('areas').append(e); };
   function mark(id) { if (id === active) return; buttons.get(active)?.setAttribute('aria-pressed', 'false'); active = id; buttons.get(id)?.setAttribute('aria-pressed', 'true'); }
   addButton('all', 'Whole base', [h('span', { class: 'long' }, 'Whole base'), h('span', { class: 'short' }, 'All')], whole);
-  for (const t of L.tiers) addButton(t.rank, `${rankName(t.rank)}, ${t.n} member${t.n > 1 ? 's' : ''}`, [crestImg(t.rank), h('span', { class: 'long' }, rankName(t.rank)), h('i', {}, String(t.n))], () => { focus = null; const v = frameOf(around(people.filter(p => p.tier === t))); v.d = Math.max(v.d, H / 2 / TAN / (W < 800 ? 34 : 46)); moveTo(v, false, t.rank); });
+  for (const t of L.tiers) addButton(t.rank, `${rankName(t.rank)} (${t.n})`, [crestImg(t.rank), h('span', { class: 'long' }, rankName(t.rank)), h('i', {}, String(t.n))], () => { focus = null; const v = frameOf(around(people.filter(p => p.tier === t))); v.d = Math.max(v.d, H / 2 / TAN / (W < 800 ? 34 : 46)); moveTo(v, false, t.rank); });
 
   // ---------- pointer ----------
   const ray = new THREE.Raycaster(), nd = new THREE.Vector2(), plane = new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(0, 1, -L.slope).normalize(), new THREE.Vector3(0, L.y0, 0));

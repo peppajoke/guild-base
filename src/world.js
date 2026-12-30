@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Builder, rnd, srand } from './build.js';
 import { fires, embers, glows, banners, runeDecal } from './fx.js';
-import { rankColor } from './ranks.js';
+import { isGround, rankColor } from './ranks.js';
 
 const WOOD = '#6b4529', DARKWOOD = '#432a1b', HIDE = '#b98d5a', HIDE2 = '#93653c', IRON = '#55535c', BONE = '#e6d9b8',
   RED = '#9c241b', STONE = '#7d6f69', REDROCK = '#a3502f', REDROCK2 = '#83391f', GOLD = '#d9a441', ROPE = '#a58a5c';
@@ -115,14 +115,14 @@ function stronghold(b, L) {
       b.box(t.hw * 2, y, depth, mat, 0, 0, zc, { vary: 0.03, ao: 0.25 });
       // block courses on the riser, a floor of slabs on top, and a bright rim in the rank's metal
       const n = Math.round(t.hw * 1.1); for (let k = 0; k < n; k++) for (let r = 0; r < Math.round(rise / 0.8); r++) b.box(t.hw * 2 / n - 0.12, 0.66, 0.16, mat, -t.hw + (k + 0.5 + (r % 2 ? 0.25 : 0)) * t.hw * 2 / n * 0.98, low + 0.08 + r * 0.8, t.front, { vary: 0.16, ao: 0.15, jit: 0.02 });
-      const thick = i === 0 ? 0.34 : i < 3 ? 0.26 : 0.18; b.box(t.hw * 2 + 0.3, thick, 0.34, trim, 0, y - thick + 0.05, t.front + 0.05, { ao: -0.25, vary: 0.05 });
+      const thick = i === 0 ? 0.4 : 0.32; b.box(t.hw * 2 + 0.3, thick, 0.34, trim, 0, y - thick + 0.05, t.front + 0.05, { ao: -0.25, vary: 0.05 });
       for (const q of [-1, 1]) b.box(0.34, thick, t.front - behind + 0.1, trim, q * (t.hw + 0.02), y - thick + 0.05, (t.front + behind) / 2, { ao: -0.25, vary: 0.05 });
     }
     const m = Math.max(3, Math.round(t.hw * 0.8)), d = t.front - behind, rows = Math.max(1, Math.round(d / 2.4));
     for (let k = 0; k < m; k++) for (let r = 0; r < rows; r++) b.box(t.hw * 2 / m - 0.09, 0.05, d / rows - 0.09, rise > 0 ? mat : '#8a5f42', -t.hw + (k + 0.5) * t.hw * 2 / m, y, behind + (r + 0.5) * d / rows, { ao: -0.18, vary: 0.09 });
     // carpet and the stair down to the next level
     const cw = Math.max(1.5, 2.9 - i * 0.2); b.box(cw, 0.04, d, RED, 0, y + 0.05, (t.front + behind) / 2, { ao: 0, vary: 0.03 }); for (const q of [-1, 1]) b.box(0.13, 0.05, d, trim, q * cw / 2, y + 0.05, (t.front + behind) / 2, { ao: 0 });
-    if (rise > 0) { const run = 1.3, k = Math.max(3, Math.round(rise / 0.36)); for (let r = 0; r < k; r++) { const h = rise * (1 - (r + 1) / (k + 1)); b.box(cw + 1.1, h, run / k + 0.02, mat, 0, low, t.front + (r + 0.5) * run / k, { vary: 0.06, ao: 0.1 }); b.box(cw, 0.03, run / k, RED, 0, low + h, t.front + (r + 0.5) * run / k, { ao: 0, vary: 0.04 }); } }
+    if (rise > 0) { const run = 1.9, k = Math.max(3, Math.round(rise / 0.36)); for (let r = 0; r < k; r++) { const h = rise * (1 - (r + 1) / (k + 1)); b.box(cw + 1.1, h, run / k + 0.02, mat, 0, low, t.front + (r + 0.5) * run / k, { vary: 0.06, ao: 0.1 }); b.box(cw, 0.03, run / k, RED, 0, low + h, t.front + (r + 0.5) * run / k, { ao: 0, vary: 0.04 }); } }
     // plinths: only the upper levels, grander the higher they are
     if (t.plinth) for (const p of t.folk) { const r = 1.25 * p.size; b.cyl(r, r * 1.12, t.plinth, 8, mat, p.x, y + 0.05, p.z, { vary: 0.05 }); b.cyl(r * 1.05, r * 1.05, 0.14, 8, trim, p.x, y + t.plinth - 0.16, p.z, { ao: 0 }); if (!i) b.cyl(r * 1.35, r * 1.5, t.plinth * 0.5, 8, IRON, p.x, y + 0.05, p.z); }
     // rank standards at both ends, taller and lit by fire higher up
@@ -130,7 +130,7 @@ function stronghold(b, L) {
       const x = q * (t.hw - 1.25), z = t.front - 0.75; b.cyl(0.09, 0.14, H, 6, DARKWOOD, x, y, z); b.cyl(0.34, 0.42, 0.3, 6, mat, x, y, z); b.box(2.6, 0.13, 0.13, trim, x, y + H - 0.35, z + 0.1);
       for (const w of [-1, 1]) b.horn([[x + w * 1.2, y + H - 0.3, z + 0.1], [x + w * 1.55, y + H, z + 0.1], [x + w * 1.4, y + H + 0.5, z + 0.1]], 0.09, BONE, 5);
       flag({ x, y: y + H - 0.33, z: z + 0.17, ry: 0, w: 2.25, h: 3.3, rank: t.rank });
-      if (i < 4) { b.cyl(0.26, 0.12, 0.3, 6, IRON, x, y + H - 0.05, z); put(fires, [x, y + H + 0.6, z, 1.25 - i * 0.15, 0]); put(glows, [x, y + H + 0.5, z, 5 - i * 0.7, 0]); } else b.cone(0.15, 0.55, 5, IRON, x, y + H, z);
+      if (!isGround(t.rank)) { b.cyl(0.26, 0.12, 0.3, 6, IRON, x, y + H - 0.05, z); put(fires, [x, y + H + 0.6, z, 1.25 - i * 0.15, 0]); put(glows, [x, y + H + 0.5, z, 5 - i * 0.7, 0]); } else b.cone(0.15, 0.55, 5, IRON, x, y + H, z);
     }
   });
   // raw rock left standing on the outer shoulders, so the levels look carved out of the mesa
