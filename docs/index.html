@@ -10,10 +10,10 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/alegreya-sans-700.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="data/roster.json" as="fetch" crossorigin>
-<link rel="stylesheet" href="style.css?v=897d6a7f2d">
+<link rel="stylesheet" href="style.css?v=f073842e75">
 </head>
 <body>
-<!-- rank-names-4 -->
+<!-- guild-filters-5 -->
 <canvas id="view" tabindex="0" aria-label="Guild base seen from above. Arrow keys pan, plus and minus zoom, 0 shows the whole base. Open the roster to inspect members by keyboard."></canvas>
 <div id="names" aria-hidden="true"></div>
 
@@ -26,19 +26,18 @@
 <aside id="roster" aria-label="Guild roster" inert>
   <div class="rh"><h2>Roster</h2><span id="count" role="status"></span><button id="rClose" class="sq" type="button" aria-label="Close roster">✕</button></div>
   <input id="q" type="search" placeholder="Search name, race, class, profession" aria-label="Search the roster" autocomplete="off" spellcheck="false">
-  <div class="filters">
-    <select id="fClass" aria-label="Class"><option value="">All classes</option></select>
-    <select id="fLevel" aria-label="Level"><option value="">All levels</option><option value="60-60">60</option><option value="50-59">50 to 59</option><option value="40-49">40 to 49</option><option value="30-39">30 to 39</option><option value="20-29">20 to 29</option><option value="10-19">10 to 19</option><option value="1-9">1 to 9</option></select>
-    <select id="fProf" aria-label="Profession"><option value="">All professions</option></select>
-  </div>
+  <div class="filters"><select id="fLevel" aria-label="Level"><option value="">All levels</option><option value="60-60">60</option><option value="50-59">50 to 59</option><option value="40-49">40 to 49</option><option value="30-39">30 to 39</option><option value="20-29">20 to 29</option><option value="10-19">10 to 19</option><option value="1-9">1 to 9</option></select><button id="rFilter" type="button" aria-controls="fpanel">Filter</button></div>
   <ul id="list"></ul>
   <p id="none" hidden>Nobody matches. <button id="clear" type="button" class="mini">Clear filters</button></p>
 </aside>
 
 <div id="card" hidden></div>
+<p id="nomatch" role="status" hidden>Nobody in the guild matches these filters.</p>
+<div id="fpanel" role="group" aria-label="Filters" hidden></div>
 <footer id="bar">
-  <p id="hint"><span class="fine">Drag to pan, scroll to zoom, click anyone to inspect.</span><span class="coarse">Drag to pan, pinch to zoom, tap anyone to inspect.</span></p>
+  <div id="fbar" role="group" aria-label="Filter the base"><div id="fbtns"></div><b id="fstat" role="status"></b><button id="fclear" type="button" class="mini" hidden>Clear</button></div>
   <div id="areas" role="group" aria-label="Go to a rank"></div>
+  <p id="hint"><span class="fine">Drag to pan, scroll to zoom, click anyone to inspect.</span><span class="coarse">Drag to pan, pinch to zoom, tap anyone to inspect.</span></p>
   <p id="legal">Fan site. Not affiliated with or endorsed by Blizzard Entertainment.</p>
 </footer>
 <p id="live" class="sr" role="status"></p>
@@ -56,6 +55,6 @@
 
 <div id="loading"><img src="icon.svg" alt="" width="96" height="96"><p>Lighting the bonfire</p></div>
 <noscript><p id="nojs">This page needs JavaScript to show the guild base.</p></noscript>
-<script type="module" src="app.js?v=b8934d16eb"></script>
+<script type="module" src="app.js?v=16a0ddce16"></script>
 </body>
 </html>

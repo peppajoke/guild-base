@@ -70,37 +70,30 @@ function itemTip(i) {
 
 // ---------- roster ----------
 const uniqRanks = l => [...new Set(l.map(m => m.tier))].sort((a, b) => a - b);
-export function initRoster(data, { choose, thumb }) {
-  const list = $('list'), q = $('q'), fc = $('fClass'), fl = $('fLevel'), fp = $('fProf'), count = $('count');
-  const uniq = a => [...new Set(a)].sort();
-  for (const c of uniq(data.members.map(m => m.cls))) fc.append(h('option', { value: c }, c));
-  for (const p of uniq(data.members.flatMap(m => (m.profs || []).map(x => x[0])))) fp.append(h('option', { value: p }, p));
+export function initRoster(data, filter, { choose, thumb }) {
+  const list = $('list'), q = $('q'), level = $('fLevel');
   const rows = data.members.map(m => {
     const im = h('span', { class: 'thumb', style: { '--c': classColor(m.cls) } });
     const go = h('button', { class: 'go', 'aria-label': `Inspect ${m.name}, level ${m.level} ${m.race} ${m.cls}, ${rankName(m.tier)}`, onclick: () => choose(m.id) }, im,
       h('span', { class: 'who' }, h('b', { style: { color: classColor(m.cls) } }, m.name), h('small', {}, `${m.level} ${m.race} ${m.cls}`), h('small', { class: 'dim prof' })));
-    const li = h('li', {}, go);
-    const text = [m.name, m.name.normalize('NFKD').replace(/[\u0300-\u036f]/g, ''), m.race, m.cls, m.spec, ...(m.profs || []).map(p => p[0])].join(' ').toLowerCase();
-    return { m, li, im, text, note: li.querySelector('.prof') };
+    return { m, li: h('li', {}, go), im, note: go.querySelector('.prof') };
   });
   const heads = uniqRanks(data.members).map(rank => ({ rank, li: h('li', { class: 'rk', style: { '--r': rankColor(rank) } }, crestImg(rank), h('h3', {}, rankName(rank)), h('span', {})) }));
   const seen = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { const r = rows.find(r => r.li === e.target); seen.unobserve(e.target); thumb(r.m, r.im); } }), { root: list, rootMargin: '200px' });
-  const apply = () => {
-    const words = q.value.toLowerCase().trim().split(/\s+/).filter(Boolean), [lo, hi] = (fl.value || '0-999').split('-').map(Number);
-    let n = 0;
+  q.addEventListener('input', () => filter.set('q', q.value)); level.addEventListener('input', () => filter.set('level', level.value)); $('clear').onclick = () => { filter.clear(); q.focus(); };
+  filter.onChange(() => {
+    if (q.value.trim() !== filter.get('q').trim()) q.value = filter.get('q'); level.value = filter.get('level');
+    const bySkill = filter.byProfession(), best = m => filter.skills(m)[0]?.[1] ?? -1;
     for (const r of rows) {
-      const p = (r.m.profs || []).find(x => x[0] === fp.value);
-      const ok = words.every(w => r.text.includes(w)) && (!fc.value || r.m.cls === fc.value) && r.m.level >= lo && r.m.level <= hi && (!fp.value || !!p);
-      r.li.hidden = !ok; n += ok;
-      r.note.textContent = p ? `${p[0]} ${p[1]}/${p[2]}` : r.m.spec || '';
+      r.li.hidden = !filter.matches(r.m);
+      r.note.textContent = bySkill ? filter.skills(r.m).map(p => `${p[0]} ${p[1]}/${p[2]}`).join(', ') : r.m.spec || '';
     }
-for (const g of heads) { const l = rows.filter(r => r.m.tier === g.rank), on = l.filter(r => !r.li.hidden).length; if (fp.value) l.sort((a, b) => skill(b.m) - skill(a.m)); g.li.hidden = !on; g.li.lastChild.textContent = on; list.append(g.li, ...l.map(r => r.li)); }
-    count.textContent = n === rows.length ? `${n} members` : `${n} of ${rows.length} members`; $('none').hidden = n > 0;
-  };
-  const skill = m => ((m.profs || []).find(x => x[0] === fp.value) || [0, -1])[1];
-  for (const e of [q, fc, fl, fp]) e.addEventListener('input', apply);
-  $('clear').addEventListener('click', () => { q.value = fc.value = fl.value = fp.value = ''; apply(); q.focus(); });
-  apply(); rows.forEach(r => seen.observe(r.li));
+    for (const g of heads) { const n = rows.filter(r => r.m.tier === g.rank && !r.li.hidden).length; g.li.hidden = bySkill || !n; g.li.lastChild.textContent = n; }
+    // by rank normally; with a profession chosen, one list with the highest skill first
+    list.append(...heads.flatMap(g => [g.li, ...(bySkill ? [] : rows.filter(r => r.m.tier === g.rank).map(r => r.li))]), ...(bySkill ? [...rows].sort((a, b) => best(b.m) - best(a.m)).map(r => r.li) : []));
+    $('count').textContent = filter.active() ? `${filter.count()} of ${filter.total} members` : `${filter.total} members`; $('none').hidden = filter.count() > 0;
+  });
+  rows.forEach(r => seen.observe(r.li));
 }
 export function drawer(open) {
   const d = $('roster'), was = d.classList.contains('open');

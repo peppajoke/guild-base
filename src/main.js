@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { buildWorld } from './world.js';
+import { createFilter } from './filter.js';
 import { PITCH, plan } from './layout.js';
 import { rankColor, rankName, tierOf } from './ranks.js';
 import { buildFx, tickRune } from './fx.js';
@@ -37,7 +38,8 @@ function inspect(id) {
   const step = d => { const l = data.members, n = l[(l.indexOf(m) + d + l.length) % l.length].id; camp?.show(n, true); inspect(n); };
   openInspect(m, { picture, step, goTo: i => camp?.show(i), onClose: () => history.replaceState(null, '', location.pathname + location.search) });
 }
-initRoster(data, { thumb, choose: id => { if (innerWidth < 800 && camp) drawer(false); if (camp) camp.show(id).then(ok => ok && inspect(id)); else inspect(id); } });
+const filter = createFilter(data.members);
+initRoster(data, filter, { thumb, choose: id => { if (innerWidth < 800 && camp) drawer(false); if (camp) camp.show(id).then(ok => ok && inspect(id)); else inspect(id); } });
 $('bRoster').onclick = () => drawer(); $('rClose').onclick = () => drawer(false);
 $('bHelp').onclick = () => $('help').showModal(); $('hClose').onclick = () => $('help').close();
 $('help').addEventListener('click', e => { if (e.target === $('help')) $('help').close(); });
@@ -69,7 +71,7 @@ function start() {
 
   // ---------- people: levels come straight from the live rank of whoever is on the roster ----------
   const ranks = [...new Set(data.members.map(m => m.tier))].sort((a, b) => a - b).map(rank => ({ rank, list: data.members.filter(m => m.tier === rank).map(m => ({ m, w: m.img ? m.img.w / 1200 * PX : 2.2, h: m.img ? m.img.k * PX : 3.1 })) }));
-  const L = plan(ranks, innerWidth - 20, innerHeight - $('top').offsetHeight - (innerWidth < 800 || innerHeight < 500 ? 90 : 100));
+  const L = plan(ranks, innerWidth - 20, innerHeight - $('top').offsetHeight - (innerWidth < 800 || innerHeight < 500 ? 130 : 142));
   const people = L.tiers.flatMap(t => t.folk.map(f => ({ m: f.p.m, w: f.p.w * f.size, h: f.p.h * f.size, size: f.size, x: f.x, y: f.y, z: f.z, tier: t })));
   const world = buildWorld(scene, touch, L), fxTime = buildFx(scene), slopeY = z => L.y0 + L.slope * z, RISE = SIN - L.slope * COS; // RISE: screen metres per metre of z along the slope
   const byPerson = new Map(people.map(p => [p.m.id, p]));
@@ -78,23 +80,27 @@ function start() {
   const ring = new THREE.Mesh(new THREE.RingGeometry(1.05, 1.22, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 })); ring.visible = false; scene.add(ring);
   // cutouts stand nearly upright, so heads clear the level behind, and are stretched to cancel the camera's foreshortening
   const LEAN = 0.12, TALL = 1 / Math.cos(PITCH - LEAN), loader = new THREE.TextureLoader(), names = $('names');
+  // people outside the filter stay exactly where they are, turned to shadow
+  function shade(p) { const off = !filter.matches(p.m); if (p.dim) p.dim.value = off ? 1 : 0; if (p.fig) p.fig.material.color.setScalar(off ? 0.22 : 1); }
   people.forEach((p, i) => {
     discs.setMatrixAt(i, new THREE.Matrix4().makeScale(p.size, 1, p.size).setPosition(p.x, p.y + 0.12, p.z));
     p.g = new THREE.Group(); p.g.position.set(p.x, p.y, p.z); scene.add(p.g);
     p.head = new THREE.Vector3(p.x, p.y + p.h * TALL * Math.cos(LEAN) + 0.05, p.z - p.h * TALL * Math.sin(LEAN));
-    p.label = h('span', { style: { '--c': classColor(p.m.cls) } }, p.m.name.replace(' ', '\n')); names.append(p.label);
-    const standInFigure = () => { p.fig = figure(p.m.race, p.m.cls); p.fig.scale.setScalar(p.h / p.fig.userData.h); p.fig.rotation.x = -0.35; p.g.add(p.fig); };
+    p.label = h('span', { style: { '--c': classColor(p.m.cls) } }); names.append(p.label);
+    const standInFigure = () => { p.fig = figure(p.m.race, p.m.cls); p.fig.scale.setScalar(p.h / p.fig.userData.h); p.fig.rotation.x = -0.35; p.g.add(p.fig); shade(p); };
     if (!p.m.img) return standInFigure();
     const { w, h: ph, ax } = p.m.img, W = w / 1200 * PX * p.size, H = ph / 1200 * PX * p.size;
     loader.load(p.m.img.src, t => {
       t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
       const geo = new THREE.PlaneGeometry(W, H); geo.translate(W / 2 - ax * W, H / 2 - 0.02, 0);
       const mat = new THREE.MeshBasicMaterial({ map: t, transparent: true, alphaTest: 0.3, color: new THREE.Color(1.5, 1.42, 1.36) });
-      p.edge = { value: new THREE.Vector4(1, 1, 1, 0) };
+      p.edge = { value: new THREE.Vector4(1, 1, 1, 0) }; p.dim = { value: 0 }; shade(p);
       mat.onBeforeCompile = s => {
-        s.uniforms.edge = p.edge; s.uniforms.px = { value: new THREE.Vector2(6 / w, 6 / ph) };
-        s.fragmentShader = 'uniform vec4 edge; uniform vec2 px;\n' + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
-          if(edge.a>0.){ float a=0.; for(int i=0;i<12;i++){ float r=float(i)*.5236; a=max(a,texture2D(map,vMapUv+vec2(cos(r),sin(r))*px).a); } a=smoothstep(.25,.75,a); diffuseColor=vec4(mix(edge.rgb,diffuseColor.rgb,smoothstep(.35,.85,diffuseColor.a)),max(a,diffuseColor.a)); }`);
+        s.uniforms.edge = p.edge; s.uniforms.dim = p.dim; s.uniforms.px = { value: new THREE.Vector2(6 / w, 6 / ph) };
+        s.fragmentShader = 'uniform vec4 edge; uniform vec2 px; uniform float dim;\n' + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.3,.59,.11)))*vec3(.2,.17,.19),dim);
+          if(edge.a>0.){ float a=0.; for(int i=0;i<12;i++){ float r=float(i)*.5236; a=max(a,texture2D(map,vMapUv+vec2(cos(r),sin(r))*px).a); } a=smoothstep(.25,.75,a); diffuseColor=vec4(mix(edge.rgb,diffuseColor.rgb,smoothstep(.35,.85,diffuseColor.a)),max(a,diffuseColor.a)); }
+          diffuseColor.a*=1.-dim*.35;`);
       };
       p.bill = new THREE.Mesh(geo, mat); p.bill.rotation.x = -LEAN; p.bill.scale.y = TALL; p.g.add(p.bill); p.mask = mask(t.image); fresh = true;
     }, undefined, standInFigure);
@@ -198,14 +204,23 @@ const dx = v.x - fit.x, dz = v.z - fit.z, over = Math.hypot(dx / (L.hw + 7), dz 
   // ---------- names: fixed size on screen; when crowded, higher ranks win and the rest wait for a closer zoom ----------
   const measure = () => people.forEach(p => { p.lw = p.label.offsetWidth; p.lh = p.label.offsetHeight; });
   function layoutNames() {
-    const big = clamp(scale(view.d) / 26, 0.86, 1.3), put = [], order = [...people].sort((a, b) => (b === hover) - (a === hover) || (b === focus) - (a === focus)); // people are already in rank order
+    const big = clamp(scale(view.d) / 26, 0.86, 1.3), put = [], on = filter.active(), hot = p => p === hover || p === focus, order = [...people].sort((a, b) => hot(b) - hot(a)); // people are already in rank order
     for (const p of order) {
-      const [x, y] = toScreen(p.head), b = [x - p.lw * big / 2, y - p.lh * big - 1, x + p.lw * big / 2, y - 1], hot = p === hover || p === focus;
-      const free = hot || !put.some(o => b[0] < o[2] + 2 && b[2] > o[0] - 2 && b[1] < o[3] && b[3] > o[1]);
-      p.box = free ? b : null; if (free) put.push(b); p.label.className = free ? hot ? 'hot' : '' : 'off';
-      if (free) p.label.style.transform = `translate(${x.toFixed(1)}px,${(y - 1).toFixed(1)}px) translate(-50%,-100%) scale(${big.toFixed(3)})`;
+      const [x, y] = toScreen(p.head); let spot = null;
+      // a filtered view has few names, so work harder to fit each one: a little smaller, then nudged
+      if (hot(p) || !on || filter.matches(p.m)) for (const [k, dx, dy] of on ? [[1, 0, 0], [0.86, 0, 0], [0.86, 0, -12], [0.86, -14, 0], [0.86, 14, 0], [0.8, 0, 12], [0.8, 0, -24], [0.8, -22, -10], [0.8, 22, -10]] : [[1, 0, 0]]) {
+        const s = big * k, b = [x + dx - p.lw * s / 2, y + dy - p.lh * s - 1, x + dx + p.lw * s / 2, y + dy - 1];
+        if (hot(p) || !put.some(o => b[0] < o[2] + 2 && b[2] > o[0] - 2 && b[1] < o[3] && b[3] > o[1])) { spot = { s, b, dx, dy }; break; }
+      }
+      p.box = spot?.b ?? null; if (spot) put.push(spot.b); p.label.className = spot ? hot(p) ? 'hot' : '' : 'off';
+      if (spot) p.label.style.transform = `translate(${(x + spot.dx).toFixed(1)}px,${(y + spot.dy - 1).toFixed(1)}px) translate(-50%,-100%) scale(${spot.s.toFixed(3)})`;
     }
   }
+  filter.onChange(() => {
+    if (focus && filter.active() && !filter.matches(focus.m)) focus = null;
+    for (const p of people) { shade(p); p.label.replaceChildren(p.m.name.replace(' ', '\n'), ...filter.skills(p.m).map(q => h('i', {}, `\n${filter.severalProfessions() ? `${q[0]} ` : ''}${q[1]}`))); }
+    measure(); dirty = fresh = true;
+  });
 
   // ---------- loop ----------
   let last = performance.now(), slow = 0, frames = 0, fpsT = 0, time = 0; const stats = { fps: 0, dpr };
@@ -236,7 +251,7 @@ const dx = v.x - fit.x, dz = v.z - fit.z, over = Math.hypot(dx / (L.hw + 7), dz 
   addEventListener('hashchange', fromHash); fromHash();
   requestAnimationFrame(t => { last = t; frame(t); $('loading').classList.add('gone'); setTimeout(() => { $('loading').hidden = true; }, 700); });
   // small read-only handle used by the browser tests
-  window.guildBase = { view, plan: L, stats, people, busy: () => !!glide, usable: () => usable, scale: () => scale(view.d), pick: (x, y) => pick(x, y, 0)?.m.id, screen: id => { const p = byPerson.get(id), a = toScreen(p.g.position), b = toScreen(p.head); return [(a[0] + b[0]) / 2, a[1] * 0.45 + b[1] * 0.55]; } };
+  window.guildBase = { view, filter, plan: L, stats, people, busy: () => !!glide, usable: () => usable, scale: () => scale(view.d), pick: (x, y) => pick(x, y, 0)?.m.id, screen: id => { const p = byPerson.get(id), a = toScreen(p.g.position), b = toScreen(p.head); return [(a[0] + b[0]) / 2, a[1] * 0.45 + b[1] * 0.55]; } };
 }
 
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }

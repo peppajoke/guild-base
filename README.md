@@ -8,6 +8,7 @@ Live: https://peppajoke.github.io/guild-base/
 
 - `src/`: the app (three.js). `npm install && npm run build` writes `docs/app.js` and `docs/style.css`.
 - `src/ranks.js`: the rank names, by Blizzard API rank number, and their crests. Edit `RANK_NAMES` to rename or shift ranks.
+- `src/filter.js`: the profession, class, race, level and search filter shared by the base, the roster list and the page address (`?prof=Enchanting&class=Mage`).
 - `src/layout.js`: turns live ranks into levels where nobody hides anybody from the fixed camera.
 - `docs/`: the published site, including `docs/data/` and trimmed copies of the official character renders.
 - `tools/export.py`: turns local Blizzard API snapshots into `docs/data/`, copying only a fixed list of character fields.
