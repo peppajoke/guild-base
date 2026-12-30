@@ -77,7 +77,7 @@ h3{margin:0;flex:1;font:400 18px Metamorphous,Georgia,serif;color:var(--r)}
 @keyframes lvglow{0%,100%{opacity:.55}50%{opacity:1}}
 @keyframes lvspark{0%,41%,47%,72%,100%{opacity:1}43%,45%{opacity:.35}74%{opacity:.5}}
 #names .lv{position:absolute;left:0;top:0}
-#names .lv.dim{filter:grayscale(1) brightness(.55);opacity:.8}#names .lv.dim::before{display:none}
+#names .lv.dim{filter:grayscale(1) brightness(.55);opacity:.8}#names .lv.under{opacity:.22}#names .lv.dim::before{display:none}
 .lvl{display:flex;align-items:center;gap:7px}.lvl .lv{zoom:.65}
 .pic2{position:relative;flex:none;display:block}.pic2 .lv{position:absolute;right:-10px;bottom:-5px;zoom:.62}
 .marks{display:flex;align-items:center;gap:14px;margin-right:8px}

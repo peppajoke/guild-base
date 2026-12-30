@@ -218,17 +218,19 @@ const dx = v.x - fit.x, dz = v.z - fit.z, over = Math.hypot(dx / (Math.max(L.hw,
     });
   }
   function layoutNames() {
-    const big = clamp(scale(view.d) / 26, 0.86, 1.3), put = placeBadges(), on = filter.active(), hot = p => p === hover || p === focus, order = [...people].sort((a, b) => hot(b) - hot(a)); // people are already in rank order
+    const big = clamp(scale(view.d) / 26, 0.86, 1.3), on = filter.active(), tags = placeBadges(), put = on ? tags.filter((_, i) => filter.matches(people[i].m)) : [...tags], hot = p => p === hover || p === focus, order = [...people].sort((a, b) => hot(b) - hot(a)); // people are already in rank order
     for (const p of order) {
       const [x, y] = toScreen(p.head); let spot = null;
       // a filtered view has few names, so work harder to fit each one: a little smaller, then nudged
-      if (hot(p) || !on || filter.matches(p.m)) for (const [k, dx, dy] of on || small ? [[1, 0, 0], [0.86, 0, 0], [0.86, 0, -12], [0.86, -14, 0], [0.86, 14, 0], [0.8, 0, 12], [0.8, 0, -24], [0.8, -22, -10], [0.8, 22, -10], ...(on ? [[0.8, 0, -36], [0.8, -34, 0], [0.8, 34, 0], [0.74, -30, -20], [0.74, 30, -20], [0.74, -40, 14], [0.74, 40, 14], [0.74, 0, -48], [0.74, -30, 26], [0.74, 30, 26]] : [])] : [[1, 0, 0]]) {
+      if (hot(p) || !on || filter.matches(p.m)) for (const [k, dx, dy] of on || small ? [[1, 0, 0], [0.86, 0, 0], [0.86, 0, -12], [0.86, -14, 0], [0.86, 14, 0], [0.8, 0, 12], [0.8, 0, -24], [0.8, -22, -10], [0.8, 22, -10]] : [[1, 0, 0]]) {
         const s = big * k, b = [x + dx - p.lw * s / 2, y + dy - p.lh * s - 1, x + dx + p.lw * s / 2, y + dy - 1];
         if (hot(p) || !put.some(o => b[0] < o[2] + 2 && b[2] > o[0] - 2 && b[1] < o[3] && b[3] > o[1])) { spot = { s, b, dx, dy }; break; }
       }
       p.box = spot?.b ?? null; if (spot) put.push(spot.b); p.label.className = spot ? hot(p) ? 'hot' : '' : 'off';
       if (spot) p.label.style.transform = `translate(${(x + spot.dx).toFixed(1)}px,${(y + spot.dy - 1).toFixed(1)}px) translate(-50%,-100%) scale(${spot.s.toFixed(3)})`;
     }
+    // names only yield to lit badges; a dimmed badge that ends up under a name fades right back
+    for (const p of people) p.badge.classList.toggle('under', on && !filter.matches(p.m) && people.some(q => q.box && q.box[0] < p.tag[2] && q.box[2] > p.tag[0] && q.box[1] < p.tag[3] && q.box[3] > p.tag[1]));
   }
   filter.onChange(() => {
     if (focus && filter.active() && !filter.matches(focus.m)) focus = null;
