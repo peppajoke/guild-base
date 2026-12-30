@@ -47,6 +47,7 @@ def clean(s):
     """Strip the game client's inline markup from display strings."""
     if not isinstance(s, str):
         return None
+    s = re.sub(r'(\d+)(\s*)\|4([^:;]*):([^;]*);', lambda m: m[1] + m[2] + (m[3] if m[1] == '1' else m[4]), s)  # |4Charge:Charges;
     s = re.sub(r'\|A:.*?\|a|\|T.*?\|t|\|c[0-9a-fA-F]{8}|\|r|\|n', ' ', s)
     return re.sub(r'[ \t]+', ' ', s).strip() or None
 
