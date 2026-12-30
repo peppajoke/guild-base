@@ -245,6 +245,38 @@ def item_levels(ids):
     return cache
 
 
+GONE_AFTER = 3  # refreshes in a row
+
+
+def visible_members(members, by_slug, stamp):
+    """Leave out characters Blizzard shows nothing for (profile 404), such as bank alts.
+
+    A character appears as soon as a profile has been fetched once. After that it only disappears when the profile
+    has been 404 in GONE_AFTER separate refreshes in a row; any other error never counts against it.
+    """
+    path = STATE / 'missing.json'
+    seen, out = load(path, {}), []
+    known = [m for m in members if (SNAP / f"{m['character']['slug']}__profile.json").exists()]
+    code = {m['character']['slug']: by_slug.get(m['character']['slug'], {}).get('status', {}).get('profile') for m in members}
+    # Many known characters turning 404 at once is an outage, not a purge.
+    outage = sum(code[m['character']['slug']] == 404 for m in known) > max(3, len(known) // 5)
+    for m in members:
+        slug = m['character']['slug']
+        n, last = seen.get(slug, [0, 0])
+        if code[slug] == 200:
+            seen.pop(slug, None)
+            n = 0
+        elif code[slug] == 404 and not outage and stamp != last:
+            n += 1
+            seen[slug] = [n, stamp]
+        if m in known and n < GONE_AFTER:
+            out.append(m)
+    current = {m['character']['slug'] for m in members}
+    STATE.mkdir(exist_ok=True)
+    write_if_changed(path, {k: v for k, v in seen.items() if k in current})
+    return out
+
+
 def main():
     status = load(SNAP / '_status.json')
     roster = load(SNAP / 'guild-roster.json')
@@ -254,12 +286,15 @@ def main():
     if status['guild'].get('guild-roster') != 200:
         raise SystemExit('last roster fetch failed, keeping the published data')
     by_slug = {m['slug']: m for m in status['members']}
+    everyone, roster['members'] = roster['members'], visible_members(roster['members'], by_slug, int((SNAP / '_status.json').stat().st_mtime))
+    if not roster['members']:
+        raise SystemExit('nobody has a visible profile, keeping the published data')
     raw = {}
     for m in roster['members']:
         slug = m['character']['slug']
-        # Files outlive a failed fetch. A 404 means Blizzard has no data for this character, so ignore leftovers.
+        # Files outlive a failed fetch, so an API error falls back to the last good copy. A 404 on one part means it has no such data.
         ok = by_slug.get(slug, {}).get('status', {})
-        raw[slug] = {k: (load(SNAP / f'{slug}__{k}.json') if ok.get(k) != 404 and ok.get('profile') != 404 else None)
+        raw[slug] = {k: (load(SNAP / f'{slug}__{k}.json') if ok.get(k) != 404 or k == 'profile' else None)
                      for k in ('profile', 'equipment', 'professions', 'specializations', 'character-media')}
     ids = {str(i['item']['id']) for r in raw.values() for i in (r['equipment'] or {}).get('equipped_items', [])}
     levels = item_levels(ids)
@@ -320,7 +355,7 @@ def main():
     write_if_changed(META_P, rmeta)
     STATE.mkdir(exist_ok=True)
     write_if_changed(RSTATE_P, rstate)
-    print(json.dumps({'members': len(people), 'noRender': [p['id'] for p in people if 'img' not in p],
+    print(json.dumps({'members': len(people), 'hidden': len(everyone) - len(people), 'noRender': [p['id'] for p in people if 'img' not in p],
                       'changed': changed, 'warnings': warnings}, ensure_ascii=False))
 
 

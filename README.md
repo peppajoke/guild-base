@@ -1,12 +1,14 @@
 # Guild Base
 
-An overhead view of the war camp of the WoW Forever guild Thunderclap If You Care. Every member on the guild roster stands in the camp; click anyone to see their gear, talents and professions.
+The stronghold of the WoW Forever guild Thunderclap If You Care, stacked by guild rank with the guild master on top. Every member with a public profile stands on their rank's level; click anyone to see their gear, talents and professions.
 
 Live: https://peppajoke.github.io/guild-base/
 
 ## Layout
 
 - `src/`: the app (three.js). `npm install && npm run build` writes `docs/app.js` and `docs/style.css`.
+- `src/ranks.js`: rank names and crest colours. Blizzard's API has rank numbers only, so add in-game titles to `RANK_NAMES`.
+- `src/layout.js`: turns live ranks into levels where nobody hides anybody from the fixed camera.
 - `docs/`: the published site, including `docs/data/` and trimmed copies of the official character renders.
 - `tools/export.py`: turns local Blizzard API snapshots into `docs/data/`, copying only a fixed list of character fields.
 - `tools/sync.py`: export, privacy check, then commit and push when something changed.

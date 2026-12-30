@@ -10,10 +10,10 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/alegreya-sans-700.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="data/roster.json" as="fetch" crossorigin>
-<link rel="stylesheet" href="style.css?v=a22ff0f4e9">
+<link rel="stylesheet" href="style.css?v=bc56c4f750">
 </head>
 <body>
-<!-- overhead-view-2 -->
+<!-- rank-stronghold-3 -->
 <canvas id="view" tabindex="0" aria-label="Guild base seen from above. Arrow keys pan, plus and minus zoom, 0 shows the whole base. Open the roster to inspect members by keyboard."></canvas>
 <div id="names" aria-hidden="true"></div>
 
@@ -38,7 +38,7 @@
 <div id="card" hidden></div>
 <footer id="bar">
   <p id="hint"><span class="fine">Drag to pan, scroll to zoom, click anyone to inspect.</span><span class="coarse">Drag to pan, pinch to zoom, tap anyone to inspect.</span></p>
-  <div id="areas" role="group" aria-label="Go to an area"></div>
+  <div id="areas" role="group" aria-label="Go to a rank"></div>
   <p id="legal">Fan site. Not affiliated with or endorsed by Blizzard Entertainment.</p>
 </footer>
 <p id="live" class="sr" role="status"></p>
@@ -49,13 +49,13 @@
 
 <dialog id="help" aria-labelledby="htitle">
   <header><h2 id="htitle">About this page</h2><button id="hClose" class="sq" type="button" aria-label="Close">✕</button></header>
-  <p>The highest guild ranks stand in the Great Hall. Everyone else is with their class.</p>
-  <p>Characters are Blizzard's official armory renders, shown as flat cutouts. Members Blizzard has no render for appear as hooded stand-ins made for this site. The page updates when guild data changes.</p>
+  <p>The stronghold is stacked by guild rank: the guild master at the top, each rank below on its own level, newest at the gate. Blizzard publishes rank numbers, not titles. Characters with no public armory page are left out.</p>
+  <p>Characters are Blizzard's official armory renders, shown as flat cutouts. If a render is missing, a hooded stand-in made for this site takes its place. The page updates when guild data changes.</p>
   <p class="dim">Fan site, not affiliated with or endorsed by Blizzard Entertainment. World of Warcraft, character renders and game data are property of Blizzard Entertainment, Inc. Icons are served by Wowhead. Built with <a href="https://threejs.org" target="_blank" rel="noopener noreferrer">three.js</a> (MIT). Fonts: Metamorphous and Alegreya Sans (<a href="fonts/OFL.txt" target="_blank">SIL OFL</a>). The camp, stand-in figures and guild mark are original.</p>
 </dialog>
 
 <div id="loading"><img src="icon.svg" alt="" width="96" height="96"><p>Lighting the bonfire</p></div>
 <noscript><p id="nojs">This page needs JavaScript to show the guild base.</p></noscript>
-<script type="module" src="app.js?v=83700823f4"></script>
+<script type="module" src="app.js?v=3bdf1a73aa"></script>
 </body>
 </html>

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { crest, rankColor } from './ranks.js';
 
 // Filled in by world.js. Fire/glow/ember palette index: 0 orange, 1 spirit teal, 2 fel violet.
 export const fires = [], glows = [], embers = [], banners = [];
@@ -69,16 +70,17 @@ export function buildFx(scene) {
   for (const m of [flame, halo, ember]) { m.frustumCulled = false; scene.add(m); }
   flame.renderOrder = 4; halo.renderOrder = 5; ember.renderOrder = 6;
 
-  // banners: one mesh, cloth sway in the vertex shader
+  // banners: one mesh per design (guild mark, or a rank's crest), cloth sway in the vertex shader
+  for (const rank of new Set(banners.map(q => q.rank))) {
   const c = document.createElement('canvas'); c.width = 256; c.height = 480; const g = c.getContext('2d');
-  g.fillStyle = '#8d1a14'; g.beginPath(); g.moveTo(0, 0); g.lineTo(256, 0); g.lineTo(256, 400); g.lineTo(213, 470); g.lineTo(170, 405); g.lineTo(128, 480); g.lineTo(86, 405); g.lineTo(43, 470); g.lineTo(0, 400); g.fill();
+  g.fillStyle = rank ? '#' + new THREE.Color(rankColor(rank)).lerp(new THREE.Color('#0d0607'), 0.9).getHexString() : '#8d1a14'; g.beginPath(); g.moveTo(0, 0); g.lineTo(256, 0); g.lineTo(256, 400); g.lineTo(213, 470); g.lineTo(170, 405); g.lineTo(128, 480); g.lineTo(86, 405); g.lineTo(43, 470); g.lineTo(0, 400); g.fill();
   g.globalCompositeOperation = 'source-atop';
   for (let i = 0; i < 900; i++) { g.globalAlpha = 0.1; g.fillStyle = i % 2 ? '#000' : '#ff7a5a'; g.fillRect(Math.random() * 256, Math.random() * 480, 2, 14); }
-  g.globalAlpha = 1; g.strokeStyle = '#2a0b08'; g.lineWidth = 22; g.strokeRect(0, -20, 256, 560); g.strokeStyle = '#d9a441'; g.lineWidth = 4; g.strokeRect(17, 12, 222, 540);
-  g.translate(128, 205); emblem(g, 88, '#1b0b09', '#f0c260');
+  g.globalAlpha = 1; g.strokeStyle = '#2a0b08'; g.lineWidth = 22; g.strokeRect(0, -20, 256, 560); g.strokeStyle = rank === undefined ? '#d9a441' : rankColor(rank); g.lineWidth = 4; g.strokeRect(17, 12, 222, 540);
+  g.translate(128, 205); if (rank === undefined) emblem(g, 88, '#1b0b09', '#f0c260'); else crest(g, 104, rank);
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
   const P = [], U = [], I = [], NM = [];
-  for (const q of banners) {
+  for (const q of banners.filter(q => q.rank === rank)) {
     const base = P.length / 3, cx = Math.cos(q.ry), sx = Math.sin(q.ry);
     for (let y = 0; y <= 6; y++) for (let x = 0; x <= 3; x++) { const lx = (x / 3 - 0.5) * q.w; P.push(q.x + lx * cx, q.y - y / 6 * q.h, q.z - lx * sx); U.push(x / 3, 1 - y / 6); NM.push(sx, 0.25, cx); }
     for (let y = 0; y < 6; y++) for (let x = 0; x < 3; x++) { const a = base + y * 4 + x; I.push(a, a + 4, a + 1, a + 1, a + 4, a + 5); }
@@ -88,6 +90,7 @@ export function buildFx(scene) {
   const bm = new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide });
   bm.onBeforeCompile = s => { s.uniforms.t = time; s.vertexShader = 'uniform float t;\n' + s.vertexShader.replace('#include <begin_vertex>', `vec3 transformed=position; float k=(1.-uv.y); transformed+=normal*(sin(t*1.7+position.x*.7+uv.y*4.)*.13+.1)*k; transformed.x+=sin(t*1.1+position.z)*.05*k;`); };
   const cloth = new THREE.Mesh(bg, bm); cloth.castShadow = true; scene.add(cloth);
+  }
   return time;
 }
 

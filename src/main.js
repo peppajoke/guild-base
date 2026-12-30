@@ -1,13 +1,14 @@
 import * as THREE from 'three';
-import { AREAS, PITCH, RX, RZ, arrange, buildWorld } from './world.js';
+import { buildWorld } from './world.js';
+import { PITCH, plan } from './layout.js';
+import { rankColor, rankName } from './ranks.js';
 import { buildFx, tickRune } from './fx.js';
 import { classColor, figure, portrait } from './figures.js';
-import { $, h, initRoster, drawer, inspect as openInspect, inspectOpen, rankName, hideTip } from './ui.js';
+import { $, h, initRoster, drawer, inspect as openInspect, inspectOpen, crestImg } from './ui.js';
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, touch = matchMedia('(pointer:coarse)').matches;
 const PX = 6.2; // metres covered by the full height of a Blizzard render frame; keeps races at true relative size
 const canvas = $('view');
-const HOME = { Warrior: 'forge', Paladin: 'forge', Hunter: 'yard', Rogue: 'yard', Shaman: 'lodge', Druid: 'lodge', Mage: 'ritual', Warlock: 'ritual', Priest: 'ritual' };
 
 const data = await fetch('data/roster.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : Promise.reject(r.status)).catch(() => null);
 if (!data) { $('loading').replaceChildren(h('p', {}, 'The roster could not be loaded. Refresh the page to try again.')); throw new Error('roster unavailable'); }
@@ -49,7 +50,7 @@ addEventListener('keydown', e => {
 function card(m, x, y) {
   const c = $('card'); c.hidden = !m; if (!m) return;
   c.style.setProperty('--c', classColor(m.cls));
-  c.replaceChildren(h('b', {}, m.name), h('span', {}, `Level ${m.level} ${m.race} ${m.cls}`), h('span', { class: 'dim' }, `${rankName(m.rank)}${m.spec ? ` · ${m.spec}` : ''}`), h('span', { class: 'hint' }, 'Click to inspect'));
+  c.replaceChildren(...[h('b', {}, m.name), h('span', {}, `Level ${m.level} ${m.race} ${m.cls}`), h('span', { class: 'cr', style: { '--r': rankColor(m.rank) } }, crestImg(m.rank), rankName(m.rank)), m.spec && h('span', { class: 'dim' }, m.spec), h('span', { class: 'hint' }, 'Click to inspect')].filter(Boolean));
   const w = c.offsetWidth, t = c.offsetHeight;
   c.style.left = `${x + 18 + w > innerWidth - 8 ? x - w - 18 : x + 18}px`; c.style.top = `${clamp(y + 14, 8, innerHeight - t - 8)}px`;
 }
@@ -64,23 +65,26 @@ function start() {
   let dpr = Math.min(devicePixelRatio || 1, 2);
   renderer.setPixelRatio(dpr); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(22, 1, 5, 900), TAN = Math.tan(11 * Math.PI / 180), SIN = Math.sin(PITCH), COS = Math.cos(PITCH);
-  const world = buildWorld(scene, touch), fxTime = buildFx(scene);
 
-  // ---------- people ----------
-  const people = arrange(data.members.map(m => ({ m, area: m.rank <= 3 ? 'hall' : HOME[m.cls] || 'plaza', nameW: Math.max(3.2, 0.6 + 0.43 * Math.max(...m.name.split(' ').map(q => q.length))), w: m.img ? m.img.w / 1200 * PX : 2.2, h: m.img ? m.img.k * PX : 3.1 })));
+  // ---------- people: levels come straight from the live rank of whoever is on the roster ----------
+  const ranks = [...new Set(data.members.map(m => m.rank))].sort((a, b) => a - b).map(rank => ({ rank, list: data.members.filter(m => m.rank === rank).map(m => ({ m, w: m.img ? m.img.w / 1200 * PX : 2.2, h: m.img ? m.img.k * PX : 3.1 })) }));
+  const L = plan(ranks, innerWidth - 20, innerHeight - $('top').offsetHeight - (innerWidth < 800 || innerHeight < 500 ? 90 : 100));
+  const people = L.tiers.flatMap(t => t.folk.map(f => ({ m: f.p.m, w: f.p.w * f.size, h: f.p.h * f.size, size: f.size, x: f.x, y: f.y, z: f.z, tier: t })));
+  const world = buildWorld(scene, touch, L), fxTime = buildFx(scene), slopeY = z => L.y0 + L.slope * z, RISE = SIN - L.slope * COS; // RISE: screen metres per metre of z along the slope
   const byPerson = new Map(people.map(p => [p.m.id, p]));
   const discs = new THREE.InstancedMesh(new THREE.CircleGeometry(0.95, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: blobTex(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }), people.length);
   discs.frustumCulled = false; scene.add(discs);
   const ring = new THREE.Mesh(new THREE.RingGeometry(1.05, 1.22, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 })); ring.visible = false; scene.add(ring);
-  const loader = new THREE.TextureLoader(), names = $('names');
+  // cutouts stand nearly upright, so heads clear the level behind, and are stretched to cancel the camera's foreshortening
+  const LEAN = 0.12, TALL = 1 / Math.cos(PITCH - LEAN), loader = new THREE.TextureLoader(), names = $('names');
   people.forEach((p, i) => {
-    discs.setMatrixAt(i, new THREE.Matrix4().makeTranslation(p.x, p.y + 0.035, p.z));
-    p.g = new THREE.Group(); p.g.position.set(p.x, p.y, p.z); p.g.rotation.x = -PITCH * 0.75; scene.add(p.g); // lean back to face the camera
-    p.head = new THREE.Vector3(p.x, p.y + p.h * COS + 0.1, p.z - p.h * SIN * 0.75);
+    discs.setMatrixAt(i, new THREE.Matrix4().makeScale(p.size, 1, p.size).setPosition(p.x, p.y + 0.12, p.z));
+    p.g = new THREE.Group(); p.g.position.set(p.x, p.y, p.z); scene.add(p.g);
+    p.head = new THREE.Vector3(p.x, p.y + p.h * TALL * Math.cos(LEAN) + 0.05, p.z - p.h * TALL * Math.sin(LEAN));
     p.label = h('span', { style: { '--c': classColor(p.m.cls) } }, p.m.name.replace(' ', '\n')); names.append(p.label);
-    const standInFigure = () => { p.fig = figure(p.m.race, p.m.cls); p.fig.scale.setScalar(p.h / p.fig.userData.h); p.g.add(p.fig); };
+    const standInFigure = () => { p.fig = figure(p.m.race, p.m.cls); p.fig.scale.setScalar(p.h / p.fig.userData.h); p.fig.rotation.x = -0.35; p.g.add(p.fig); };
     if (!p.m.img) return standInFigure();
-    const { w, h: ph, ax } = p.m.img, W = w / 1200 * PX, H = ph / 1200 * PX;
+    const { w, h: ph, ax } = p.m.img, W = w / 1200 * PX * p.size, H = ph / 1200 * PX * p.size;
     loader.load(p.m.img.src, t => {
       t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
       const geo = new THREE.PlaneGeometry(W, H); geo.translate(W / 2 - ax * W, H / 2 - 0.02, 0);
@@ -91,7 +95,7 @@ function start() {
         s.fragmentShader = 'uniform vec4 edge; uniform vec2 px;\n' + s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
           if(edge.a>0.){ float a=0.; for(int i=0;i<12;i++){ float r=float(i)*.5236; a=max(a,texture2D(map,vMapUv+vec2(cos(r),sin(r))*px).a); } a=smoothstep(.25,.75,a); diffuseColor=vec4(mix(edge.rgb,diffuseColor.rgb,smoothstep(.35,.85,diffuseColor.a)),max(a,diffuseColor.a)); }`);
       };
-      p.bill = new THREE.Mesh(geo, mat); p.g.add(p.bill); p.mask = mask(t.image); fresh = true;
+      p.bill = new THREE.Mesh(geo, mat); p.bill.rotation.x = -LEAN; p.bill.scale.y = TALL; p.g.add(p.bill); p.mask = mask(t.image); fresh = true;
     }, undefined, standInFigure);
   });
 
@@ -99,29 +103,31 @@ function start() {
   let W = 1, H = 1, usable = { l: 0, r: 1, t: 0, b: 1 }, fit = { x: 0, z: 0, d: 150 }, glide = null, atHome = true, fresh = true, dirty = true, active = null, focus = null, hover = null;
   const view = { x: 0, z: 0, d: 150 }, near = () => H / 2 / TAN / 95, scale = d => H / 2 / TAN / d; // scale = pixels per metre
   const tmp = new THREE.Vector3(), copy = v => ({ x: v.x, z: v.z, d: v.d });
+  const reachZ = (L.front - L.back) * 0.5;
   function limit(v) { // zoomed right out the view is locked on the camp; zooming in frees it to pan as far as the edge
     v.d = clamp(v.d, near(), fit.d); const k = Math.min(1, (1 - v.d / fit.d) * 2.5);
-const dx = v.x - fit.x, dz = v.z - fit.z, over = Math.hypot(dx / (RX * 0.84), dz / (RZ * 0.84)); // stay inside the camp's oval
+const dx = v.x - fit.x, dz = v.z - fit.z, over = Math.hypot(dx / (L.hw + 7), dz / reachZ); // stay on the stronghold
     if (over > k) { v.x = fit.x + dx * k / over; v.z = fit.z + dz * k / over; } return v;
   }
-  function pose(v) { cam.position.set(v.x, SIN * v.d, v.z + COS * v.d); cam.lookAt(v.x, 0, v.z); cam.updateMatrixWorld(); }
+  const onSlope = (y, z) => (z * SIN - y * COS + L.y0 * COS) / RISE; // z of the slope point that sits at the same height on screen
+  function pose(v) { const y = slopeY(v.z); cam.position.set(v.x, y + SIN * v.d, v.z + COS * v.d); cam.lookAt(v.x, y, v.z); cam.updateMatrixWorld(); }
   const toScreen = v => { tmp.copy(v).project(cam); return [(tmp.x + 1) / 2 * W, (1 - tmp.y) / 2 * H]; };
   function frameOf(pts) { // closest view that holds every point inside the uncovered part of the screen
     const v = { x: 0, z: 0, d: 160 }, uw = usable.r - usable.l, uh = usable.b - usable.t;
     for (let i = 0; i < 14; i++) {
       pose(v); const s = pts.map(toScreen), xs = s.map(q => q[0]), ys = s.map(q => q[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), m = scale(v.d);
-      v.x += ((x0 + x1) / 2 - (usable.l + usable.r) / 2) / m; v.z += ((y0 + y1) / 2 - (usable.t + usable.b) / 2) / m / SIN; v.d *= Math.max((x1 - x0) / uw, (y1 - y0) / uh);
+      v.x += ((x0 + x1) / 2 - (usable.l + usable.r) / 2) / m; v.z += ((y0 + y1) / 2 - (usable.t + usable.b) / 2) / m / RISE; v.d *= Math.max((x1 - x0) / uw, (y1 - y0) / uh);
     }
     return v;
   }
-  const around = l => l.flatMap(p => [-1, 1].flatMap(q => [new THREE.Vector3(p.x + q * 2.3, p.y, p.z + 0.6), new THREE.Vector3(p.x + q * 2.3, p.head.y + 1.6, p.head.z)]));
-  const opening = () => { const v = copy(fit); if (scale(v.d) < 13.5) { v.d = H / 2 / TAN / 13.5; v.z = -3; } return limit(v); }; // phones start closer, so people are big enough to recognise
+  const around = l => l.flatMap(p => [-1, 1].flatMap(q => [new THREE.Vector3(p.x + q * 2, p.y, p.z + 0.6), new THREE.Vector3(p.x + q * 2, p.head.y + 1.4, p.head.z)]));
+  const opening = () => { const v = copy(fit); if (scale(v.d) < 6) { const t = L.tiers[Math.min(3, L.tiers.length - 1)]; v.d = H / 2 / TAN / 11; v.z = onSlope(t.y, t.front); } return limit(v); }; // very short screens start closer, on the upper ranks
   function size() {
     W = innerWidth; H = innerHeight; renderer.setPixelRatio(dpr); renderer.setSize(W, H, false); cam.aspect = W / H;
     const wide = W >= 800 && $('roster').classList.contains('open');
     usable = { l: 10, r: W - (wide ? 394 : 10), t: $('top').offsetHeight - 14, b: H - $('bar').offsetHeight + 16 };
     cam.setViewOffset(W, H, W / 2 - (usable.l + usable.r) / 2, H / 2 - (usable.t + usable.b) / 2, W, H); // centre on the uncovered part
-    fit = frameOf([...around(people), new THREE.Vector3(-RX, 1, 0), new THREE.Vector3(RX, 1, 0), new THREE.Vector3(0, 9, -24), new THREE.Vector3(0, 0, 27)]);
+    const top = L.tiers[0]; fit = frameOf([...around(people), ...L.tiers.flatMap(t => [-1, 1].map(q => new THREE.Vector3(q * (t.hw + 0.4), t.y, t.front))), new THREE.Vector3(0, top.y + 9, L.back + 1.6), new THREE.Vector3(0, 0, L.front + 1.2)]);
     if (!glide) Object.assign(view, atHome ? opening() : limit(view)); dirty = true;
   }
   function moveTo(v, instant, area = null) {
@@ -129,16 +135,16 @@ const dx = v.x - fit.x, dz = v.z - fit.z, over = Math.hypot(dx / (RX * 0.84), dz
     return new Promise(done => { if (instant || calm) { Object.assign(view, v); glide = null; dirty = fresh = true; done(true); } else glide = { from: copy(view), to: v, t: 0, done }; });
   }
   function interrupt() { if (glide) { const g = glide; glide = null; g.done(false); } atHome = false; mark(null); }
-  const whole = () => { focus = null; const p = moveTo(copy(fit), false, 'all'); atHome = scale(fit.d) >= 13.5; return p; };
-  camp = { show(id, instant) { const p = byPerson.get(id); focus = p; $('live').textContent = `${p.m.name}, ${AREAS.find(a => a.id === p.area).name}`; return moveTo({ x: p.x, z: p.z - p.h * 0.6, d: H / 2 / TAN / (W < 800 ? 42 : 52) }, instant); } };
+  const whole = () => { focus = null; const p = moveTo(copy(fit), false, 'all'); atHome = scale(fit.d) >= 6; return p; };
+  camp = { show(id, instant) { const p = byPerson.get(id); focus = p; $('live').textContent = `${p.m.name}, ${rankName(p.m.rank)}`; return moveTo({ x: p.x, z: onSlope(p.y + p.h * 0.45 * COS, p.z - p.h * 0.3), d: H / 2 / TAN / (W < 800 ? 42 : 52) }, instant); } };
 
-  const buttons = new Map(), addButton = (id, name, go) => { const e = h('button', { type: 'button', onclick: go, 'aria-pressed': 'false' }, name); buttons.set(id, e); $('areas').append(e); };
+  const buttons = new Map(), addButton = (id, label, name, go) => { const e = h('button', { type: 'button', onclick: go, 'aria-label': label, title: label, 'aria-pressed': 'false' }, ...name); buttons.set(id, e); $('areas').append(e); };
   function mark(id) { if (id === active) return; buttons.get(active)?.setAttribute('aria-pressed', 'false'); active = id; buttons.get(id)?.setAttribute('aria-pressed', 'true'); }
-  addButton('all', 'Whole base', whole);
-  for (const a of AREAS) { const l = people.filter(p => p.area === a.id); if (l.length) addButton(a.id, a.name, () => { focus = null; const v = frameOf(around(l)); v.d = Math.max(v.d, H / 2 / TAN / 46); moveTo(v, false, a.id); }); }
+  addButton('all', 'Whole base', [h('span', { class: 'long' }, 'Whole base'), h('span', { class: 'short' }, 'All')], whole);
+  for (const t of L.tiers) addButton(t.rank, `${rankName(t.rank)}, ${t.n} member${t.n > 1 ? 's' : ''}`, [crestImg(t.rank), h('span', { class: 'long' }, rankName(t.rank)), h('i', {}, String(t.n))], () => { focus = null; const v = frameOf(around(people.filter(p => p.tier === t))); v.d = Math.max(v.d, H / 2 / TAN / (W < 800 ? 34 : 46)); moveTo(v, false, t.rank); });
 
   // ---------- pointer ----------
-  const ray = new THREE.Raycaster(), nd = new THREE.Vector2(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  const ray = new THREE.Raycaster(), nd = new THREE.Vector2(), plane = new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(0, 1, -L.slope).normalize(), new THREE.Vector3(0, L.y0, 0));
   const aim = (x, y) => { nd.set(x / W * 2 - 1, 1 - y / H * 2); ray.setFromCamera(nd, cam); };
   const ground = (x, y) => { aim(x, y); return ray.ray.intersectPlane(plane, new THREE.Vector3()); };
   function pick(x, y, reach) {
@@ -212,23 +218,24 @@ const dx = v.x - fit.x, dz = v.z - fit.z, over = Math.hypot(dx / (RX * 0.84), dz
       view.x = g.from.x + (g.to.x - g.from.x) * k; view.z = g.from.z + (g.to.z - g.from.z) * k; view.d = Math.exp(Math.log(g.from.d) + (Math.log(g.to.d) - Math.log(g.from.d)) * k); dirty = true;
       if (g.t === 1) { glide = null; fresh = true; g.done(true); }
     }
-    for (const k of held) { view.x += ARROW[k][0] * dt * 560 / scale(view.d); view.z += ARROW[k][1] * dt * 560 / scale(view.d) / SIN; limit(view); dirty = true; }
+    for (const k of held) { view.x += ARROW[k][0] * dt * 560 / scale(view.d); view.z += ARROW[k][1] * dt * 560 / scale(view.d) / RISE; limit(view); dirty = true; }
     if (dirty) { dirty = false; pose(view); layoutNames(); }
-    const sel = hover || focus; ring.visible = !!sel; if (sel) { ring.position.set(sel.x, sel.y + 0.05, sel.z); ring.material.color.set(classColor(sel.m.cls)); ring.material.opacity = 0.75 + Math.sin(t * 4) * 0.2; }
-    if (!calm) for (const p of people) if (p.bill) p.bill.scale.y = 1 + Math.sin(time * 1.7 + p.x) * 0.006;
+    const sel = hover || focus; ring.visible = !!sel; if (sel) { ring.position.set(sel.x, sel.y + 0.14, sel.z); ring.scale.setScalar(sel.size); ring.material.color.set(classColor(sel.m.cls)); ring.material.opacity = 0.75 + Math.sin(t * 4) * 0.2; }
+    if (!calm) for (const p of people) if (p.bill) p.bill.scale.y = TALL * (1 + Math.sin(time * 1.7 + p.x) * 0.006);
     fxTime.value = t; tickRune(t); world.lamps.forEach((L, i) => { L.intensity = L.userData.i * (1 + (calm ? 0 : Math.sin(t * 9 + i * 2) * 0.05 + Math.sin(t * 23 + i) * 0.04)); });
     renderer.render(scene, cam); renderer.shadowMap.autoUpdate = false;
     // trade resolution for smoothness when a device struggles
     frames++; fpsT += raw; if (fpsT > 1) { stats.fps = frames / fpsT; if (stats.fps < 42 && dpr > 0.8 && ++slow > 1) { slow = 0; dpr = Math.max(0.8, dpr - 0.25); stats.dpr = dpr; size(); } else if (stats.fps >= 42) slow = 0; frames = 0; fpsT = 0; }
   }
   addEventListener('resize', size); addEventListener('drawer', size);
+  if (touch) matchMedia('(orientation: portrait)').addEventListener('change', () => location.reload()); // the levels are laid out for the screen's shape
   measure(); size(); document.fonts?.ready.then(() => { measure(); size(); });
-  if (scale(fit.d) >= 13.5) mark('all');
+  if (scale(fit.d) >= 6) mark('all');
   const fromHash = () => { const id = decodeURIComponent(location.hash.slice(1)); if (byPerson.has(id)) { camp.show(id, true); inspect(id); } };
   addEventListener('hashchange', fromHash); fromHash();
   requestAnimationFrame(t => { last = t; frame(t); $('loading').classList.add('gone'); setTimeout(() => { $('loading').hidden = true; }, 700); });
   // small read-only handle used by the browser tests
-  window.guildBase = { view, stats, people, busy: () => !!glide, usable: () => usable, scale: () => scale(view.d), pick: (x, y) => pick(x, y, 0)?.m.id, screen: id => { const p = byPerson.get(id), a = toScreen(p.g.position), b = toScreen(p.head); return [(a[0] + b[0]) / 2, a[1] * 0.45 + b[1] * 0.55]; } };
+  window.guildBase = { view, plan: L, stats, people, busy: () => !!glide, usable: () => usable, scale: () => scale(view.d), pick: (x, y) => pick(x, y, 0)?.m.id, screen: id => { const p = byPerson.get(id), a = toScreen(p.g.position), b = toScreen(p.head); return [(a[0] + b[0]) / 2, a[1] * 0.45 + b[1] * 0.55]; } };
 }
 
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
