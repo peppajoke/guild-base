@@ -1,4 +1,4 @@
-// Hand-built low-poly stand-ins for members Blizzard has no render for, plus the visitor's spirit wolf.
+// Hand-built low-poly stand-ins for members Blizzard has no render for.
 import * as THREE from 'three';
 import { Builder, srand } from './build.js';
 
@@ -63,52 +63,4 @@ export function portrait(race, cls) {
   const d = new THREE.DirectionalLight('#ffd9b0', 2.6); d.position.set(-2, 4, 4); s.add(d);
   const c = new THREE.PerspectiveCamera(24, 420 / 640, 0.1, 50); c.position.set(0, h * 0.58, h * 2.75); c.lookAt(0, h * 0.5, 0); r.render(s, c);
   const url = r.domElement.toDataURL('image/png'); r.dispose(); r.forceContextLoss(); return url;
-}
-
-/** Smooth tube through elliptical sections, along z, or down y when vertical. Sections: [z, y, rx, ry]. */
-function loft(sec, vertical) {
-  const N = 12, P = [], I = [];
-  sec.forEach(([z, y, a, b]) => { for (let i = 0; i < N; i++) { const t = i / N * Math.PI * 2, c = Math.cos(t), s = Math.sin(t); vertical ? P.push(c * a, y, z + s * b) : P.push(c * a, y + s * b, z); } });
-  for (let k = 0; k < sec.length - 1; k++) for (let i = 0; i < N; i++) { const a = k * N + i, b = k * N + (i + 1) % N; I.push(a, a + N, b, b, a + N, b + N); }
-  for (const k of [0, sec.length - 1]) { const [z, y] = sec[k], c = P.length / 3; P.push(0, y, z); for (let i = 0; i < N; i++) I.push(c, k * N + i, k * N + (i + 1) % N); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); return g;
-}
-
-export function wolf() {
-  const time = { value: 0 };
-  const mat = new THREE.ShaderMaterial({
-    transparent: true, side: THREE.DoubleSide, uniforms: { t: time },
-    vertexShader: `varying vec3 n,v; varying float y; void main(){ vec4 m=modelViewMatrix*vec4(position,1.); n=normalize(normalMatrix*normal); v=normalize(-m.xyz); y=(modelMatrix*vec4(position,1.)).y; gl_Position=projectionMatrix*m; }`,
-    fragmentShader: `varying vec3 n,v; varying float y; uniform float t; void main(){ float f=pow(1.-abs(dot(normalize(n),v)),1.6); float s=.5+.5*sin(y*9.-t*3.); vec3 c=mix(vec3(.12,.36,.85),vec3(.72,.95,1.),f*.85+s*.12); gl_FragColor=vec4(c,.62+f*.38); }`,
-  });
-  const eye = new THREE.MeshBasicMaterial({ color: '#ffffff' });
-  const g = new THREE.Group(), part = (geo, p, r = [0, 0, 0], s = [1, 1, 1], to = g, m = mat) => { const q = new THREE.Mesh(geo, m); q.position.set(...p); q.rotation.set(...r); q.scale.set(...s); to.add(q); return q; };
-  const body = new THREE.Group(); g.add(body);
-  // spine sections are [z, y, half width, half height]
-  part(loft([[-0.8, 0.98, 0.05, 0.06], [-0.7, 0.95, 0.17, 0.19], [-0.48, 0.94, 0.23, 0.25], [-0.15, 0.93, 0.21, 0.23], [0.15, 0.92, 0.25, 0.29], [0.38, 0.94, 0.27, 0.34], [0.56, 1.04, 0.22, 0.31], [0.7, 1.18, 0.17, 0.23], [0.78, 1.26, 0.1, 0.13]]), [0, 0, 0], undefined, undefined, body);
-  for (let i = 0; i < 7; i++) part(new THREE.ConeGeometry(0.1 - i * 0.008, 0.36 - i * 0.025, 4), [0, 1.37 - i * 0.045, 0.56 - i * 0.15], [-1.05, 0, 0], [0.7, 1, 1], body);
-  const head = new THREE.Group(); head.position.set(0, 1.27, 0.72); body.add(head);
-  part(loft([[-0.14, 0, 0.1, 0.12], [-0.04, 0.03, 0.18, 0.18], [0.1, 0.03, 0.175, 0.165], [0.2, -0.005, 0.12, 0.115], [0.28, -0.03, 0.082, 0.08], [0.44, -0.045, 0.062, 0.062], [0.49, -0.045, 0.04, 0.04]]), [0, 0, 0], undefined, undefined, head);
-  for (const q of [-1, 1]) {
-    part(new THREE.ConeGeometry(0.075, 0.23, 4), [q * 0.105, 0.24, -0.03], [-0.15, 0.6, -q * 0.14], [1, 1, 0.7], head); part(new THREE.SphereGeometry(0.026, 6, 5), [q * 0.105, 0.065, 0.185], undefined, undefined, head, eye);
-    part(new THREE.ConeGeometry(0.075, 0.24, 4), [q * 0.15, -0.11, -0.06], [Math.PI * 0.8, 0, q * 0.45], undefined, head);
-  }
-  const tail = new THREE.Group(); tail.position.set(0, 1, -0.76); body.add(tail);
-  part(loft([[0.05, 0, 0.04, 0.04], [-0.12, -0.05, 0.085, 0.09], [-0.32, -0.17, 0.125, 0.13], [-0.52, -0.32, 0.1, 0.11], [-0.72, -0.44, 0.015, 0.015]]), [0, 0, 0], undefined, undefined, tail);
-  const legs = [[-0.17, 0.38, 1], [0.17, 0.38, 1], [-0.16, -0.5, 0], [0.16, -0.5, 0]].map(([x, z, f]) => {
-    const L = new THREE.Group(); L.position.set(x, 0.84, z); g.add(L);
-    const pts = f ? [[-0.02, 0.1, 0.09, 0.13], [-0.01, -0.12, 0.085, 0.12], [-0.03, -0.38, 0.055, 0.065], [0, -0.7, 0.042, 0.05], [0.02, -0.8, 0.055, 0.08]] : [[0, 0.1, 0.1, 0.17], [0.05, -0.14, 0.095, 0.16], [0.03, -0.32, 0.06, 0.09], [-0.12, -0.48, 0.042, 0.055], [-0.05, -0.72, 0.04, 0.045], [0, -0.8, 0.055, 0.08]];
-    part(loft(pts, true), [0, 0, 0], undefined, undefined, L); return L;
-  });
-  // depth first, so the see-through body shows no inner surfaces
-  const depth = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide }), solids = []; g.traverse(o => { if (o.isMesh && o.material === mat) solids.push(o); });
-  for (const o of solids) { const d = new THREE.Mesh(o.geometry, depth); d.renderOrder = 1; o.renderOrder = 2; o.add(d); }
-  let phase = 0, gait = 0;
-  g.userData.tick = (dt, speed, t) => {
-    time.value = t; gait += (Math.min(1, speed / 6) - gait) * Math.min(1, dt * 9); phase += dt * (5 + speed * 1.15);
-    legs.forEach((L, i) => { L.rotation.x = Math.sin(phase + [0, 0.7, Math.PI, Math.PI + 0.7][i]) * 0.75 * gait; });
-    body.position.y = Math.abs(Math.sin(phase)) * 0.09 * gait + Math.sin(t * 2) * 0.012; body.rotation.x = Math.sin(phase + 0.5) * 0.07 * gait;
-    head.rotation.x = -Math.sin(phase + 0.5) * 0.09 * gait + Math.sin(t * 0.9) * 0.05 * (1 - gait); head.rotation.y = Math.sin(t * 0.55) * 0.3 * (1 - gait); tail.rotation.y = Math.sin(t * 2.6) * 0.28; tail.rotation.x = -gait * 0.45;
-  };
-  g.scale.setScalar(1.12); return g;
 }

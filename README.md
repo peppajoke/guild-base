@@ -1,6 +1,6 @@
 # Guild Base
 
-A walkable war camp for the WoW Forever guild Thunderclap If You Care. Every member on the guild roster stands in the camp; click anyone to see their gear, talents and professions.
+An overhead view of the war camp of the WoW Forever guild Thunderclap If You Care. Every member on the guild roster stands in the camp; click anyone to see their gear, talents and professions.
 
 Live: https://peppajoke.github.io/guild-base/
 

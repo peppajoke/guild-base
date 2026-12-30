@@ -102,20 +102,3 @@ export function runeDecal(scene, x, z, r) {
   m.position.set(x, 0.03, z); scene.add(m); rune = m;
 }
 export function tickRune(t) { if (rune) { rune.rotation.y = t * 0.12; rune.material.opacity = 0.62 + Math.sin(t * 1.3) * 0.2; } }
-
-export function sky(scene) {
-  const m = new THREE.Mesh(new THREE.SphereGeometry(240, 24, 16), new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, fog: false,
-    vertexShader: `varying vec3 d; void main(){ d=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
-    fragmentShader: `varying vec3 d;
-      float h(vec3 p){return fract(sin(dot(p,vec3(12.9,78.2,37.7)))*43758.5);}
-      void main(){ vec3 n=normalize(d); float y=n.y; float s=pow(max(0.,dot(normalize(vec3(n.x,0.,n.z)),normalize(vec3(-34.,0.,26.)))),3.);
-        vec3 c=mix(mix(vec3(.62,.27,.24),vec3(1.,.55,.25),s),vec3(.30,.17,.34),smoothstep(0.,.28,y)); c=mix(c,vec3(.07,.07,.19),smoothstep(.2,.75,y));
-        vec3 g=floor(n*150.); float st=step(.9965,h(g))*smoothstep(.18,.5,y); c+=st*vec3(.8,.85,1.)*h(g+3.);
-        float mo=dot(n,normalize(vec3(.45,.5,-.75))); c+=smoothstep(.9975,.9982,mo)*vec3(.95,.9,.82)+pow(max(0.,mo),180.)*vec3(.3,.25,.3);
-        gl_FragColor=vec4(c,1.);
-        #include <colorspace_fragment>
-      }`,
-  }));
-  scene.add(m); return m;
-}

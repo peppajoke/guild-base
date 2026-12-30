@@ -68,16 +68,16 @@ function itemTip(i) {
 }
 
 // ---------- roster ----------
-export function initRoster(data, { goTo, inspect, thumb }) {
+export function initRoster(data, { choose, thumb }) {
   const list = $('list'), q = $('q'), fc = $('fClass'), fl = $('fLevel'), fp = $('fProf'), count = $('count');
   const uniq = a => [...new Set(a)].sort();
   for (const c of uniq(data.members.map(m => m.cls))) fc.append(h('option', { value: c }, c));
   for (const p of uniq(data.members.flatMap(m => (m.profs || []).map(x => x[0])))) fp.append(h('option', { value: p }, p));
   const rows = data.members.map(m => {
     const im = h('span', { class: 'thumb', style: { '--c': classColor(m.cls) } });
-    const go = h('button', { class: 'go', 'aria-label': `Go to ${m.name}, level ${m.level} ${m.race} ${m.cls}, ${rankName(m.rank)}`, onclick: () => goTo(m.id) }, im,
+    const go = h('button', { class: 'go', 'aria-label': `Inspect ${m.name}, level ${m.level} ${m.race} ${m.cls}, ${rankName(m.rank)}`, onclick: () => choose(m.id) }, im,
       h('span', { class: 'who' }, h('b', { style: { color: classColor(m.cls) } }, m.name), h('small', {}, `${m.level} ${m.race} ${m.cls}`), h('small', { class: 'dim prof' })));
-    const li = h('li', {}, go, h('button', { class: 'mini', 'aria-label': `Inspect ${m.name}`, onclick: () => inspect(m.id) }, 'Inspect'));
+    const li = h('li', {}, go);
     const text = [m.name, m.name.normalize('NFKD').replace(/[\u0300-\u036f]/g, ''), m.race, m.cls, m.spec, ...(m.profs || []).map(p => p[0])].join(' ').toLowerCase();
     return { m, li, im, text, note: li.querySelector('.prof') };
   });
@@ -103,7 +103,7 @@ export function initRoster(data, { goTo, inspect, thumb }) {
 }
 export function drawer(open) {
   const d = $('roster'), was = d.classList.contains('open');
-  open ??= !was; d.classList.toggle('open', open); d.inert = !open; $('bRoster').setAttribute('aria-expanded', open);
+  open ??= !was; d.classList.toggle('open', open); d.inert = !open; $('bRoster').setAttribute('aria-expanded', open); if (open !== was) dispatchEvent(new Event('drawer'));
   if (open && matchMedia('(pointer:fine)').matches) $('q').focus(); else if (!open && was) $('view').focus({ preventScroll: true });
 }
 

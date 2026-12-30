@@ -5,73 +5,40 @@ import { fires, embers, glows, banners, runeDecal, emblem } from './fx.js';
 const WOOD = '#6b4529', DARKWOOD = '#432a1b', HIDE = '#b98d5a', HIDE2 = '#93653c', IRON = '#55535c', BONE = '#e6d9b8',
   RED = '#9c241b', STONE = '#7d6f69', REDROCK = '#a3502f', REDROCK2 = '#83391f', GOLD = '#d9a441', ROPE = '#a58a5c';
 
-export const WORLD_R = 36.5;
-export const circles = [], boxes = [];
-const solid = (x, z, r, h = 3) => circles.push({ x, z, r, h });
-const wall = (x, z, hw, hd, rot = 0, h = 4) => boxes.push({ x, z, hw, hd, c: Math.cos(rot), s: Math.sin(rot), h });
+export const PITCH = 0.72; // the camera's one fixed angle, radians below horizontal
+export const RX = 34, RZ = 26; // the camp is an ellipse
+const solids = []; // footprints and heights of scenery, used only to stand people where they can be seen
 
-// Where people stand. face = where the front of each formation looks; back = first arc's centre.
+// from = centre the props were modelled around; x,z,ry,k = where that lands in the camp.
 export const AREAS = [
-  { id: 'hall', name: 'The Great Hall', who: 'The highest guild ranks', x: 0, z: -27, r: 11.5, color: '#ffcf6b' },
-  { id: 'forge', name: 'The Forge', who: 'Warriors and paladins', x: 24.5, z: -7, r: 10.5, color: '#ff8a3c' },
-  { id: 'yard', name: 'The Proving Ground', who: 'Hunters and rogues', x: 20.5, z: 18.5, r: 10.5, color: '#d8c07a' },
-  { id: 'lodge', name: 'The Spirit Lodge', who: 'Shamans and druids', x: -24.5, z: -7, r: 10.5, color: '#58e0d0' },
-  { id: 'ritual', name: 'The Ritual Circle', who: 'Mages, warlocks and priests', x: -20.5, z: 18.5, r: 10.5, color: '#b678ff' },
-  { id: 'plaza', name: 'The Bonfire', who: 'Heart of the camp', x: 0, z: 0, r: 9, color: '#ffa14a' },
-  { id: 'gate', name: 'The War Gate', who: 'Camp entrance', x: 0, z: 31, r: 7.5, color: '#e05a3c' },
+  { id: 'hall', name: 'Great Hall', from: [0, -27], x: 0, z: -15.5, ry: 0, k: 1, stage: [0, -14.5] },
+  { id: 'lodge', name: 'Spirit Lodge', from: [-24.5, -7], x: -21.5, z: -7, ry: -1.2, k: 0.92, stage: [-20.5, -4.5] },
+  { id: 'forge', name: 'Forge', from: [24.5, -7], x: 21.5, z: -7, ry: 1.2, k: 0.92, stage: [20.5, -4.5] },
+  { id: 'ritual', name: 'Ritual Circle', from: [-20.5, 18.5], x: -16.5, z: 11.5, ry: -2.05, k: 0.85, stage: [-16.5, 13] },
+  { id: 'yard', name: 'Proving Ground', from: [20.5, 18.5], x: 16.5, z: 11.5, ry: 2.05, k: 0.85, stage: [16.5, 13] },
+  { id: 'plaza', name: 'Bonfire', from: [0, 0], x: 0, z: 1.5, ry: 0, k: 0.8, stage: [0, 9] },
+  { id: 'gate', name: 'War Gate', from: [0, 35], x: 0, z: 25, ry: Math.PI, k: 0.6, stage: [0, 18] },
 ];
+const HERE = { from: [0, 0], x: 0, z: 0, ry: 0, k: 1 };
+let T = HERE;
+const move = (x, z) => { const c = Math.cos(T.ry), q = Math.sin(T.ry), dx = (x - T.from[0]) * T.k, dz = (z - T.from[1]) * T.k; return [T.x + dx * c + dz * q, T.z - dx * q + dz * c]; };
+function build(b, id, fn) { T = AREAS.find(a => a.id === id); b.at(T.x, 0, T.z, T.ry, () => b.at(-T.from[0], 0, -T.from[1], 0, fn), T.k); T = HERE; }
+const put = (list, ...rows) => { for (const [x, y, z, size, pal] of rows) { const [u, v] = move(x, z); list.push([u, y * T.k, v, size * T.k, pal]); } };
+const flag = f => { const [x, z] = move(f.x, f.z); banners.push({ x, z, y: f.y * T.k, ry: f.ry + T.ry, w: f.w * T.k, h: f.h * T.k }); };
+const wall = (x, z, hw, hd, rot = 0, h = 4) => { const [u, v] = move(x, z), a = rot + T.ry; solids.push({ x: u, z: v, hw: hw * T.k, hd: hd * T.k, c: Math.cos(a), s: Math.sin(a), h: h * T.k }); };
+const solid = (x, z, r, h = 3) => { const [u, v] = move(x, z); solids.push({ x: u, z: v, r: r * T.k, h: h * T.k }); };
 
-/** Height of walkable ground: the hall dais with its front steps, flat elsewhere. */
-export function groundY(x, z) {
-  if (Math.abs(x) < 10.4 && z < -24.2) return Math.min(0.75, (-24.2 - z) * 0.55);
-  return 0;
-}
-
-function push(p, r) {
-  for (const c of circles) {
-    const dx = p.x - c.x, dz = p.z - c.z, m = c.r + r, d2 = dx * dx + dz * dz;
-    if (d2 < m * m) { const d = Math.sqrt(d2) || 0.001; p.x = c.x + dx / d * m; p.z = c.z + dz / d * m; }
-  }
-  for (const b of boxes) {
-    const dx = p.x - b.x, dz = p.z - b.z;
-    let lx = dx * b.c - dz * b.s, lz = dx * b.s + dz * b.c;
-    const ox = b.hw + r - Math.abs(lx), oz = b.hd + r - Math.abs(lz);
-    if (ox > 0 && oz > 0) {
-      if (ox < oz) lx += Math.sign(lx || 1) * ox; else lz += Math.sign(lz || 1) * oz;
-      p.x = b.x + lx * b.c + lz * b.s; p.z = b.z - lx * b.s + lz * b.c;
-    }
-  }
-  const d = Math.hypot(p.x, p.z);
-  if (d > WORLD_R) { p.x *= WORLD_R / d; p.z *= WORLD_R / d; }
-}
-export function resolve(p, r = 0.45) { push(p, r); push(p, r); return p; }
-export function blocked(x, z, r = 0.5) {
-  if (Math.hypot(x, z) > WORLD_R - 0.1) return true;
-  for (const c of circles) if ((x - c.x) ** 2 + (z - c.z) ** 2 < (c.r + r) ** 2) return true;
-  for (const b of boxes) {
-    const dx = x - b.x, dz = z - b.z;
-    if (Math.abs(dx * b.c - dz * b.s) < b.hw + r && Math.abs(dx * b.s + dz * b.c) < b.hd + r) return true;
-  }
-  return false;
-}
-/** Tallest solid at a point, used to lift the camera over walls. */
-export function solidHeight(x, z) {
-  let h = 0;
-  for (const c of circles) if (c.h > h && (x - c.x) ** 2 + (z - c.z) ** 2 < (c.r + 0.3) ** 2) h = c.h;
-  for (const b of boxes) {
-    const dx = x - b.x, dz = z - b.z;
-    if (b.h > h && Math.abs(dx * b.c - dz * b.s) < b.hw + 0.3 && Math.abs(dx * b.s + dz * b.c) < b.hd + 0.3) h = b.h;
-  }
-  const d = Math.hypot(x, z);
-  return d > 38 ? Math.max(h, (d - 38) * 1.6 + 3) : h;
-}
+/** Ground height: the hall dais with its front steps, flat elsewhere. */
+export function groundY(x, z) { const d = -12.7 - z; return Math.abs(x) < 10.4 && d > 0 ? Math.min(0.75, d * 0.55) : 0; }
+const covers = (o, x, z, pad) => { const dx = x - o.x, dz = z - o.z; return o.r ? dx * dx + dz * dz < (o.r + pad) ** 2 : Math.abs(dx * o.c - dz * o.s) < o.hw + pad && Math.abs(dx * o.s + dz * o.c) < o.hd + pad; };
+const blocked = (x, z, pad) => solids.some(o => covers(o, x, z, pad));
 
 // ---------- props ----------
 function torch(b, x, z, h = 2.3) {
   b.cyl(0.07, 0.1, h, 6, DARKWOOD, x, 0, z);
   b.cyl(0.2, 0.09, 0.3, 6, IRON, x, h - 0.05, z);
-  fires.push([x, h + 0.5, z, 0.75, 0]); glows.push([x, h + 0.45, z, 3.2, 0]);
-  solid(x, z, 0.15, 0.5);
+  put(fires, [x, h + 0.5, z, 0.75, 0]); put(glows, [x, h + 0.45, z, 3.2, 0]);
+  solid(x, z, 0.35, 3.4);
 }
 function barrel(b, x, z, s = 1) {
   b.cyl(0.36 * s, 0.33 * s, 0.95 * s, 9, WOOD, x, 0, z);
@@ -91,8 +58,8 @@ function spike(b, x, z, h, lean = 0, dir = 0, r = 0.24) {
 function banner(b, x, z, ry, h = 5, w = 1.5, len = 2.6) {
   b.cyl(0.08, 0.11, h, 6, DARKWOOD, x, 0, z); b.cone(0.16, 0.5, 5, IRON, x, h, z);
   b.at(x, h - 0.3, z, ry, () => b.box(w + 0.4, 0.1, 0.1, WOOD, 0, 0, 0.12));
-  banners.push({ x: x + Math.sin(ry) * 0.14, y: h - 0.28, z: z + Math.cos(ry) * 0.14, ry, w, h: len });
-  solid(x, z, 0.18, 0.5);
+  flag({ x: x + Math.sin(ry) * 0.14, y: h - 0.28, z: z + Math.cos(ry) * 0.14, ry, w, h: len });
+  solid(x, z, 0.85, h);
 }
 function hut(b, x, z, ry, s = 1) {
   b.at(x, 0, z, ry, () => {
@@ -104,7 +71,7 @@ function hut(b, x, z, ry, s = 1) {
     b.box(1.3, 1.9, 0.3, '#1a100c', 0, 0, 2.6, { ao: 0 });
     b.box(1.7, 0.22, 0.5, WOOD, 0, 1.9, 2.65);
   }, s);
-  solid(x, z, 2.9 * s, 4.6 * s);
+  solid(x, z, 3.7 * s, 4.6 * s);
 }
 function rack(b, x, z, ry) {
   b.at(x, 0, z, ry, () => {
@@ -192,10 +159,10 @@ function hall(b) {
   }
   wall(0, -33.6, 1.9, 1.1, 0, 2.5);
   skull(b, 0, 7.3, -34.3, 0, 1.5);
-  for (const x of [-7.4, -3.3, 3.3, 7.4]) banners.push({ x, y: 5.5, z: -34.4, ry: 0, w: 1.9, h: 3.4 });
+  for (const x of [-7.4, -3.3, 3.3, 7.4]) flag({ x, y: 5.5, z: -34.4, ry: 0, w: 1.9, h: 3.4 });
   for (const q of [-1, 1]) {
     b.cyl(0.75, 0.45, 0.6, 8, IRON, q * 9.3, 1.1, -25.7); b.cyl(0.2, 0.3, 0.5, 6, IRON, q * 9.3, 0.65, -25.7);
-    fires.push([q * 9.3, 2.4, -25.7, 1.7, 0]); glows.push([q * 9.3, 2.2, -25.7, 6, 0]); embers.push([q * 9.3, 1.8, -25.7, 0.5, 0]); solid(q * 9.3, -25.7, 0.7, 1);
+    put(fires, [q * 9.3, 2.4, -25.7, 1.7, 0]); put(glows, [q * 9.3, 2.2, -25.7, 6, 0]); put(embers, [q * 9.3, 1.8, -25.7, 0.5, 0]); solid(q * 9.3, -25.7, 1.7, 3.8);
   }
 }
 
@@ -214,8 +181,8 @@ function forge(b) {
     for (let i = 0; i < 9; i++) b.rock(rnd(0.2, 0.42), '#26222a', 3 + rnd(-0.8, 0.8), 0.15, -0.3 + rnd(-0.7, 0.7));
   });
   wall(31.4, -7, 1.6, 2.2, 0, 5.4); wall(31.2, -9.8, 0.9, 0.7, 0, 1.2); wall(31.2, -4, 0.9, 1, 0, 1);
-  solid(28.6, -11.6, 0.3); solid(28.6, -2.4, 0.3);
-  fires.push([30.05, 1.55, -7, 1.3, 0]); glows.push([29.9, 1.6, -7, 6.5, 0]); embers.push([31.8, 6.9, -7, 0.4, 0]);
+  wall(31, -7, 3, 5.4, 0, 4.8); solid(28.6, -11.6, 0.3); solid(28.6, -2.4, 0.3);
+  put(fires, [30.05, 1.55, -7, 1.3, 0]); put(glows, [29.9, 1.6, -7, 6.5, 0]); put(embers, [31.8, 6.9, -7, 0.4, 0]);
   // anvil
   b.cyl(0.42, 0.5, 0.6, 8, DARKWOOD, 27.6, 0, -7); b.box(0.35, 0.3, 0.4, IRON, 27.6, 0.6, -7); b.box(0.42, 0.24, 1.15, '#7f838e', 27.6, 0.9, -7); b.cone(0.18, 0.5, 6, '#7f838e', 27.6, 0.78, -6.2, { r: [Math.PI / 2, 0, 0] });
   solid(27.6, -7, 0.65, 1);
@@ -241,7 +208,7 @@ function yard(b) {
     }); solid(x, z, 0.9, 2);
   }
   // low spiked fence round the back
-  for (let i = 0; i < 15; i++) { const a = -0.5 + i * 0.165, x = 20.5 + Math.cos(a) * 11.6, z = 18.5 + Math.sin(a) * 11.6; if (Math.hypot(x, z) < 36) { spike(b, x, z, 1.5, 0.3, a, 0.13); solid(x, z, 0.55, 1); } }
+  for (let i = 0; i < 15; i++) { const a = -0.5 + i * 0.165, x = 20.5 + Math.cos(a) * 11.6, z = 18.5 + Math.sin(a) * 11.6; { spike(b, x, z, 1.5, 0.3, a, 0.13); solid(x, z, 0.55, 1); } }
   rack(b, 13.2, 25.6, 2.6); banner(b, 29, 14.4, -2, 5); banner(b, 20, 28.4, 3, 5); torch(b, 11.6, 21.2); torch(b, 24.2, 9);
   crate(b, 28.7, 24.4, 1, 0.3); barrel(b, 27.4, 25.4);
 }
@@ -251,7 +218,7 @@ function lodge(b) {
   totem(b, -27.6, -11.2, 1.2, ['#c9472e', '#e08a2c', '#c9472e']); totem(b, -27.6, -2.8, 1.95, ['#2f8fb0', '#58d0c0', '#2f8fb0']);
   totem(b, -19.6, -15.8, 0.7, ['#7f9a3c', '#b0803c'], 0.85); totem(b, -19.6, 1.8, 2.45, ['#c8c8d8', '#8fa8d8'], 0.85);
   for (let i = 0; i < 9; i++) { const a = i / 9 * 6.28; b.rock(0.27, STONE, -26.7 + Math.cos(a) * 0.95, 0.1, -7 + Math.sin(a) * 0.95); }
-  fires.push([-26.7, 0.95, -7, 1.5, 1]); glows.push([-26.7, 0.9, -7, 7, 1]); embers.push([-26.7, 0.6, -7, 0.6, 1]); solid(-26.7, -7, 1.15, 1);
+  put(fires, [-26.7, 0.95, -7, 1.5, 1]); put(glows, [-26.7, 0.9, -7, 7, 1]); put(embers, [-26.7, 0.6, -7, 0.6, 1]); solid(-26.7, -7, 1.15, 2.6);
   // drying rack
   b.beam(-23.6, 0, 3.2, -23.6, 2.1, 3.2, 0.08, DARKWOOD); b.beam(-21.4, 0, 4, -21.4, 2.1, 4, 0.08, DARKWOOD); b.beam(-23.7, 2, 3.15, -21.3, 2, 4.05, 0.06, WOOD);
   for (let i = 0; i < 3; i++) b.box(0.55, 1.1, 0.06, i % 2 ? HIDE : HIDE2, -23.15 + i * 0.65, 0.85, 3.37 + i * 0.24, { r: [0, -0.35, 0], jit: 0.05 });
@@ -263,16 +230,15 @@ function ritual(b) {
   // standing stones behind, open toward the camp
   for (let i = 0; i < 7; i++) {
     const a = 0.75 + i * 0.36, x = -20.5 + Math.cos(a + 0.62) * 10.4, z = 18.5 + Math.sin(a + 0.62) * 10.4;
-    if (Math.hypot(x, z) > 35.4) continue;
     b.add(new THREE.BoxGeometry(1.15, 3.6 + (i % 3) * 0.7, 0.75, 1, 3, 1), '#5d5369', { p: [x, 1.6, z], r: [rnd(-0.07, 0.07), -a - 0.62 + Math.PI / 2, rnd(-0.08, 0.08)], jit: 0.12 });
     b.box(0.12, 1.1, 0.12, '#c58bff', x - Math.cos(a + 0.62) * 0.42, 1.3, z - Math.sin(a + 0.62) * 0.42, { ao: -0.8 });
-    glows.push([x - Math.cos(a + 0.62) * 0.5, 1.8, z - Math.sin(a + 0.62) * 0.5, 2.1, 2]); solid(x, z, 0.75, 3.4);
+    put(glows, [x - Math.cos(a + 0.62) * 0.5, 1.8, z - Math.sin(a + 0.62) * 0.5, 2.1, 2]); solid(x, z, 0.75, 3.4);
   }
   // cauldron
   const cx = -23.2, cz = 21;
   b.add(new THREE.SphereGeometry(0.85, 9, 6), '#2e2b34', { p: [cx, 0.95, cz] }); b.cyl(0.82, 0.86, 0.14, 9, IRON, cx, 1.42, cz); b.cyl(0.7, 0.7, 0.05, 9, '#b45cff', cx, 1.53, cz, { ao: -0.6 });
   for (let i = 0; i < 3; i++) { const a = i * 2.1; b.beam(cx + Math.cos(a) * 1.05, 0, cz + Math.sin(a) * 1.05, cx + Math.cos(a) * 0.6, 0.8, cz + Math.sin(a) * 0.6, 0.08, IRON); }
-  fires.push([cx, 2, cz, 1.1, 2]); glows.push([cx, 1.6, cz, 7, 2]); embers.push([cx, 1.6, cz, 0.6, 2]); solid(cx, cz, 1.05, 1.5);
+  put(fires, [cx, 2, cz, 1.1, 2]); put(glows, [cx, 1.6, cz, 7, 2]); put(embers, [cx, 1.6, cz, 0.6, 2]); solid(cx, cz, 1.1, 3);
   // reading table with books and candles
   b.at(-29.6, 0, 13.2, 1.95, () => {
     b.box(2.3, 0.14, 1, WOOD, 0, 0.85, 0); for (const q of [-0.95, 0.95]) b.box(0.16, 0.85, 0.8, DARKWOOD, q, 0, 0);
@@ -285,14 +251,14 @@ function ritual(b) {
 function plaza(b) {
   for (let i = 0; i < 13; i++) { const a = i / 13 * 6.28; b.rock(0.46, STONE, Math.cos(a) * 2.05, 0.18, Math.sin(a) * 2.05); }
   for (let i = 0; i < 8; i++) { const a = i / 8 * 6.28; b.beam(Math.cos(a) * 1.5, 0.05, Math.sin(a) * 1.5, Math.cos(a + 0.5) * 0.16, 2.2, Math.sin(a + 0.5) * 0.16, 0.17, i % 2 ? WOOD : DARKWOOD); }
-  fires.push([0, 2, 0, 3.6, 0], [0.5, 1.4, 0.3, 2.2, 0], [-0.5, 1.4, -0.2, 2.2, 0]); glows.push([0, 1.8, 0, 14, 0]); embers.push([0, 1.6, 0, 1.2, 0], [0, 2.6, 0, 1, 0]); solid(0, 0, 2.35, 2);
+  put(fires, [0, 2, 0, 3.6, 0], [0.5, 1.4, 0.3, 2.2, 0], [-0.5, 1.4, -0.2, 2.2, 0]); put(glows, [0, 1.8, 0, 14, 0]); put(embers, [0, 1.6, 0, 1.2, 0], [0, 2.6, 0, 1, 0]); solid(0, 0, 2.4, 5);
   for (const [x, z, r] of [[-6.6, -5.6, 0.8], [6.6, -5.6, -0.8]]) {
     b.at(x, 0, z, r, () => { b.cyl(0.95, 0.72, 1.25, 10, RED, 0, 0, 0); b.cyl(0.98, 0.98, 0.1, 10, GOLD, 0, 1.1, 0); b.cyl(0.9, 0.9, 0.06, 10, BONE, 0, 1.23, 0, { ao: 0 }); for (let i = 0; i < 6; i++) { const a = i * 1.05; b.beam(Math.cos(a) * 0.98, 1.1, Math.sin(a) * 0.98, Math.cos(a + 0.5) * 0.76, 0.1, Math.sin(a + 0.5) * 0.76, 0.035, ROPE); } });
     solid(x, z, 1, 1.2);
   }
   for (const a of [0.6, 1.25, 1.9, 2.55]) { const x = Math.cos(a) * 5.4, z = Math.sin(a) * 5.4; b.beam(x - Math.sin(a) * 1.1, 0.27, z + Math.cos(a) * 1.1, x + Math.sin(a) * 1.1, 0.27, z - Math.cos(a) * 1.1, 0.28, WOOD, 0.26, 8); wall(x, z, 0.35, 1.15, -a, 0.5); }
-  banner(b, -8.6, -9.6, 0.4, 6, 1.8, 3.2); banner(b, 8.6, -9.6, -0.4, 6, 1.8, 3.2);
-  torch(b, -3.2, -17.5); torch(b, 3.2, -17.5); torch(b, -3.2, 14); torch(b, 3.2, 14); torch(b, 13.5, -4); torch(b, -13.5, -4);
+  
+  torch(b, -8.4, 6.6); torch(b, 8.4, 6.6);
 }
 
 function gate(b) {
@@ -305,7 +271,7 @@ function gate(b) {
       b.cone(2.9, 2.2, 4, RED, 0, 7.8, 0, { r: [0, Math.PI / 4, 0], jit: 0.08 });
       b.beam(-1.5, 0.6, -1.5, 1.4, 4.6, -1.35, 0.12, WOOD); b.beam(1.5, 0.6, -1.5, -1.4, 4.6, -1.35, 0.12, WOOD);
     });
-    solid(q * 5.6, 35.2, 2.2, 8); banners.push({ x: q * 5.6, y: 5.1, z: 33.4, ry: Math.PI, w: 1.8, h: 3 });
+    solid(q * 5.6, 35.2, 2.2, 8); flag({ x: q * 5.6, y: 5.1, z: 33.4, ry: Math.PI, w: 1.8, h: 3 });
     b.horn([[q * 3.3, 0, 35], [q * 3.6, 3, 35], [q * 2.6, 5.6, 35], [q * 0.5, 7, 35]], 0.55, BONE, 8);
     torch(b, q * 3.4, 31.6);
   }
@@ -317,38 +283,34 @@ function gate(b) {
 }
 
 function perimeter(b) {
-  // palisade
+  // palisade, low along the front so it never hides anyone
   for (let i = 0; i < 230; i++) {
-    const a = i / 230 * Math.PI * 2, x = Math.cos(a) * 37.9, z = Math.sin(a) * 37.9;
-    if (z > 34 && Math.abs(x) < 8.2) continue;
-    if (z < -34 && Math.abs(x) < 12) continue;
-    spike(b, x, z, 3 + rnd(-0.3, 0.6), 0.45, a, 0.34);
+    const a = i / 230 * Math.PI * 2, x = Math.cos(a) * RX, z = Math.sin(a) * RZ, f = Math.max(0, z / RZ);
+    if ((z > 0 && Math.abs(x) < 5.2) || (z < 0 && Math.abs(x) < 12)) continue;
+    spike(b, x, z, (3 + rnd(-0.3, 0.6)) * (1 - f * 0.5), 0.4, a, 0.34); solid(x, z, 0.5, 3.2 * (1 - f * 0.5));
   }
-  // red-rock cliffs, two rings with a canyon mouth at the gate
-  for (let ring = 0; ring < 2; ring++) for (let i = 0; i < 40; i++) {
-    const a = (i + ring * 0.5) / 40 * Math.PI * 2 + rnd(-0.03, 0.03), R = 45 + ring * 9 + rnd(-1.2, 1.2), x = Math.cos(a) * R, z = Math.sin(a) * R;
-    if (z > 30 && Math.abs(x) < 9 + ring * 3) continue;
-    const h = 2.6 + ring * 4.2 + rnd(0, 3.6), w = rnd(4.2, 6);
-    b.add(new THREE.CylinderGeometry(w * 0.72, w, h, 8, 3), ring ? REDROCK2 : REDROCK, { p: [x, h / 2 - 0.5, z], r: [0, rnd(6), 0], jit: 0.6, vary: 0.13, ao: 0.5 });
-    if (i % 3 === 0) b.add(new THREE.CylinderGeometry(w * 0.5, w * 0.68, h * 0.4, 7, 1), REDROCK, { p: [x, h * 1.15, z], r: [0, rnd(6), 0], jit: 0.4 });
+  // red-rock cliffs behind and beside the camp, open toward the viewer
+  for (let ring = 0; ring < 4; ring++) for (let i = 0; i < 44; i++) {
+    const a = (i + ring * 0.5) / 44 * Math.PI * 2 + rnd(-0.03, 0.03), o = 8 + ring * 7.5 + rnd(-1, 1), x = Math.cos(a) * (RX + o), z = Math.sin(a) * (RZ + o);
+    if (z > 5 - ring * 3) continue;
+    const h = 3 + ring * 2.6 + rnd(0, 3.6), w = rnd(4, 5.8);
+    b.add(new THREE.CylinderGeometry(w * 0.72, w, h, 8, 3), ring % 2 ? REDROCK2 : REDROCK, { p: [x, h / 2 - 0.5, z], r: [0, rnd(6), 0], jit: 0.6, vary: 0.13, ao: 0.5 });
   }
-  for (let i = 0; i < 16; i++) { const a = i / 16 * 6.28 + 0.2, R = 88 + rnd(-6, 10), h = rnd(14, 30); b.add(new THREE.CylinderGeometry(rnd(5, 9), rnd(10, 15), h, 7, 2), '#6b3040', { p: [Math.cos(a) * R, h / 2 - 2, Math.sin(a) * R], jit: 1.2, ao: 0.2 }); }
+  for (let i = 0; i < 26; i++) { const x = rnd(-56, 56), z = rnd(18, 48); if ((x / (RX + 5)) ** 2 + (z / (RZ + 5)) ** 2 > 1 && Math.abs(x) > 5) rockCluster(b, x, z, rnd(0.6, 1.7)); }
 }
 
 function scatter(b) {
-  hut(b, 14.6, -26, -0.5, 0.95); hut(b, -14.8, -26, 0.5, 0.95); hut(b, 33, 5.6, -1.75, 0.72); hut(b, -32.4, 7.2, 1.8, 0.72); hut(b, 9.6, 30.4, 3.6, 0.72);
-  ribs(b, -9.4, 29.4, 2.6);
-  rockCluster(b, 12.6, 8.6, 0.9); rockCluster(b, -12.2, 9.4, 1.1); rockCluster(b, 13.6, -17.4, 0.8); rockCluster(b, -13.8, -16.6, 1); rockCluster(b, 7.8, 21.6, 0.7); rockCluster(b, -4.6, 25, 0.6);
-  crate(b, 9.9, -21.8, 1, 0.2); crate(b, 10.9, -21, 0.75, 0.7); barrel(b, 11, -22.4); barrel(b, -10.4, -21.6); barrel(b, -11.2, -22.3, 0.9); crate(b, -6.6, 32.2, 0.9, 0.5); barrel(b, 5.4, 28.4);
-  // dry grass and cactus
-  for (let i = 0; i < 260; i++) {
-    const a = rnd(6.28), R = 6 + Math.sqrt(rnd()) * 30, x = Math.cos(a) * R, z = Math.sin(a) * R;
-    if (blocked(x, z, 0.1) || Math.hypot(x + 20.2, z - 18.2) < 5.2 || groundY(x, z) > 0 || Math.abs(x) < 2.4) continue;
+  hut(b, 15.2, -18.2, -0.35, 0.78); hut(b, -15.2, -18.2, 0.35, 0.78); hut(b, 30, 1.2, -0.7, 0.58); hut(b, -30, 1.2, 0.7, 0.58);
+  ribs(b, -7.6, 19.6, 2.2); rockCluster(b, 7.6, 20.4, 0.8); rockCluster(b, -10.6, -5.4, 0.7); rockCluster(b, 10.6, -5.4, 0.6); rockCluster(b, 26.4, 13.4, 0.8); rockCluster(b, -27, 13, 0.9);
+  barrel(b, 11.6, -13.6); crate(b, 12.7, -14.2, 0.9, 0.3); barrel(b, -11.6, -13.6); barrel(b, -12.4, -14.4, 0.9); crate(b, 5.6, 21.8, 0.9, 0.5);
+  for (let i = 0; i < 240; i++) {
+    const a = rnd(6.28), R = Math.sqrt(rnd()), x = Math.cos(a) * R * (RX - 1), z = Math.sin(a) * R * (RZ - 1);
+    if (blocked(x, z, 0.1) || groundY(x, z) > 0 || Math.hypot(x, z - 1.5) < 6) continue;
     for (let k = 0; k < 4; k++) b.add(new THREE.ConeGeometry(0.05, rnd(0.25, 0.6), 3), k % 2 ? '#b5924a' : '#8f8a43', { p: [x + rnd(-0.16, 0.16), 0.18, z + rnd(-0.16, 0.16)], r: [rnd(-0.4, 0.4), 0, rnd(-0.4, 0.4)] });
   }
-  for (const [x, z, s] of [[16.8, 6.4, 1], [-10.4, 23.4, 0.9], [15.8, -20.6, 0.8], [-34, 0.2, 0.9], [4.8, 24.6, 0.7]]) {
+  for (const [x, z, s] of [[31, -5.6, 0.9], [-31, -5.4, 0.9], [23.4, 17.6, 0.8], [-24, 17, 0.8], [40, 18, 1.2], [-41, 22, 1.2]]) {
     b.cyl(0.26 * s, 0.32 * s, 2.3 * s, 7, '#5f7a3c', x, 0, z); b.add(new THREE.SphereGeometry(0.26 * s, 7, 4), '#6c8a45', { p: [x, 2.3 * s, z] });
-    b.beam(x, 1.1 * s, z, x + 0.7 * s, 1.2 * s, z, 0.15 * s, '#5f7a3c'); b.beam(x + 0.7 * s, 1.15 * s, z, x + 0.72 * s, 1.95 * s, z, 0.15 * s, '#6c8a45'); solid(x, z, 0.4 * s, 1);
+    b.beam(x, 1.1 * s, z, x + 0.7 * s, 1.2 * s, z, 0.15 * s, '#5f7a3c'); b.beam(x + 0.7 * s, 1.15 * s, z, x + 0.72 * s, 1.95 * s, z, 0.15 * s, '#6c8a45'); solid(x, z, 0.4 * s, 2.4 * s);
   }
 }
 
@@ -360,15 +322,15 @@ function groundTexture(size) {
   srand(99);
   const blot = (x, z, r, col, al) => { const q = g.createRadialGradient(X(x), X(z), 0, X(x), X(z), r * k); q.addColorStop(0, col); q.addColorStop(1, col + '00'); g.globalAlpha = al; g.fillStyle = q; g.fillRect(X(x - r), X(z - r), 2 * r * k, 2 * r * k); };
   for (let i = 0; i < 520; i++) blot(rnd(-50, 50), rnd(-50, 50), rnd(1, 6), ['#6f3820', '#b87348', '#7d4a2c', '#a8693f', '#8a7a40'][i % 5], 0.3);
-  // worn paths
-  const paths = [[[0, 34], [0.6, 24], [-0.4, 12], [0, 6]], [[0, -6], [0.5, -14], [0, -24]], [[6, -1], [13, -3.5], [22, -7]], [[-6, -1], [-13, -3.5], [-22, -7]], [[5, 5], [11, 11], [18, 17]], [[-5, 5], [-11, 11], [-18, 17]]];
-  for (const p of paths) for (let i = 0; i + 1 < p.length; i++) { const n = 9; for (let j = 0; j < n; j++) { const t = j / n; blot(p[i][0] + (p[i + 1][0] - p[i][0]) * t + rnd(-0.5, 0.5), p[i][1] + (p[i + 1][1] - p[i][1]) * t + rnd(-0.5, 0.5), rnd(2.4, 3.6), '#d3a06c', 0.42); } }
-  for (const [x, z, r, col, a] of [[0, 0, 9.5, '#c08a5b', 0.9], [24.5, -7, 9, '#4d3a35', 0.75], [20.5, 18.5, 10.5, '#d9b27a', 0.95], [-24.5, -7, 9.5, '#7f8a4a', 0.7], [-20.5, 18.5, 10, '#4a3558', 0.85], [0, 0, 3.6, '#1d120d', 0.95], [0, 31, 6, '#c08a5b', 0.6]]) blot(x, z, r, col, a);
+  // worn paths from the fire to every area
+  for (const A of AREAS) { const [x1, z1] = A.stage; for (let j = 0; j < 14; j++) { const t = j / 13; blot(x1 * t + rnd(-0.5, 0.5), 1.5 + (z1 - 1.5) * t + rnd(-0.5, 0.5), rnd(2.2, 3.4), '#d3a06c', 0.4); } }
+  for (let z = 19; z < 50; z += 2) blot(rnd(-0.4, 0.4), z, 3.4, '#d3a06c', 0.4);
+  for (const [x, z, r, col, a] of [[0, 1.5, 8, '#c08a5b', 0.9], [21, -7, 8.5, '#4d3a35', 0.75], [16.5, 12, 9.5, '#d9b27a', 0.95], [-21, -7, 9, '#7f8a4a', 0.7], [-16.5, 12, 9.5, '#4a3558', 0.85], [0, 1.5, 3, '#1d120d', 0.95]]) blot(x, z, r, col, a);
   // pebbles, cracks
   for (let i = 0; i < 9000; i++) { g.globalAlpha = rnd(0.1, 0.4); g.fillStyle = i % 2 ? '#3f1f12' : '#e3b98a'; const s = rnd(0.03, 0.13) * k; g.fillRect(rnd(size), rnd(size), s, s); }
-  for (let i = 0; i < 230; i++) { let x = rnd(-46, 46), z = rnd(-46, 46), a = rnd(6.28); if (Math.abs(x) < 6 && z > 4) continue; g.globalAlpha = 0.28; g.strokeStyle = '#46210f'; g.lineWidth = Math.max(1, 0.05 * k); g.beginPath(); g.moveTo(X(x), X(z)); for (let j = 0; j < 5; j++) { a += rnd(-0.8, 0.8); x += Math.cos(a) * rnd(0.3, 0.9); z += Math.sin(a) * rnd(0.3, 0.9); g.lineTo(X(x), X(z)); } g.stroke(); }
+  for (let i = 0; i < 230; i++) { let x = rnd(-46, 46), z = rnd(-46, 46), a = rnd(6.28); g.globalAlpha = 0.28; g.strokeStyle = '#46210f'; g.lineWidth = Math.max(1, 0.05 * k); g.beginPath(); g.moveTo(X(x), X(z)); for (let j = 0; j < 5; j++) { a += rnd(-0.8, 0.8); x += Math.cos(a) * rnd(0.3, 0.9); z += Math.sin(a) * rnd(0.3, 0.9); g.lineTo(X(x), X(z)); } g.stroke(); }
   // guild emblem scorched into the earth south of the fire
-  g.globalAlpha = 0.5; g.save(); g.translate(X(0), X(9)); emblem(g, 2.3 * k, '#5a1a10', '#5a1a10'); g.restore();
+  g.globalAlpha = 0.5; g.save(); g.translate(X(0), X(9.6)); emblem(g, 2.6 * k, '#5a1a10', '#5a1a10'); g.restore();
   g.globalAlpha = 1;
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   return t;
@@ -377,46 +339,53 @@ function groundTexture(size) {
 export function buildWorld(scene, low) {
   srand(11);
   const b = new Builder();
-  hall(b); forge(b); yard(b); lodge(b); ritual(b); plaza(b); gate(b); perimeter(b); scatter(b);
+  for (const [id, fn] of Object.entries({ hall, forge, yard, lodge, ritual, plaza, gate })) build(b, id, () => fn(b));
+  perimeter(b); scatter(b);
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const mesh = b.mesh(mat); mesh.castShadow = mesh.receiveShadow = true; scene.add(mesh);
 
   const gg = new THREE.PlaneGeometry(100, 100, 1, 1); gg.rotateX(-Math.PI / 2);
   const ground = new THREE.Mesh(gg, new THREE.MeshLambertMaterial({ map: groundTexture(2048) }));
   ground.receiveShadow = true; scene.add(ground);
-  const far = new THREE.Mesh(new THREE.CircleGeometry(220, 32).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#8a4a30' })); far.position.y = -0.15; scene.add(far);
-  runeDecal(scene, -20.2, 18.2, 4.6);
+  const far = new THREE.Mesh(new THREE.CircleGeometry(260, 32).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#a9653f' })); far.position.y = -0.15; scene.add(far);
+  T = AREAS.find(a => a.id === 'ritual'); runeDecal(scene, ...move(-20.2, 18.2), 4.4); T = HERE;
 
   // light: low sun, cool sky fill, five fires
   scene.add(new THREE.HemisphereLight('#a9a6e6', '#94563a', 2.15));
   const sun = new THREE.DirectionalLight('#ffc48f', 3); sun.position.set(-34, 36, 26); sun.castShadow = true;
   Object.assign(sun.shadow.camera, { left: -46, right: 46, top: 46, bottom: -46, near: 1, far: 130 }); sun.shadow.mapSize.setScalar(low ? 1536 : 3072); sun.shadow.bias = -0.0012; sun.shadow.normalBias = 0.05;
   scene.add(sun);
-  const lamps = [[0, 3, 0, '#ff8a35', 90, 20], [0, 5, -27.5, '#ffb060', 60, 17], [28.5, 2.2, -7, '#ff7a28', 60, 14], [-26, 2, -7, '#3fe0d0', 55, 14], [-22.4, 2.6, 20.2, '#a94fff', 75, 15]].map(([x, y, z, c, i, d]) => { const l = new THREE.PointLight(c, i, d, 1.7); l.position.set(x, y, z); l.userData.i = i; scene.add(l); return l; });
-  return { ground, lamps, mesh };
+  const lamps = [[0, 3, 1.5, '#ff8a35', 90, 18], [0, 5, -16, '#ffb060', 60, 17], [22.5, 2.4, -10, '#ff7a28', 60, 13], [-22.5, 2.2, -9, '#3fe0d0', 55, 13], [-17, 2.6, 9, '#a94fff', 75, 14]].map(([x, y, z, c, i, d]) => { const l = new THREE.PointLight(c, i, d, 1.7); l.position.set(x, y, z); l.userData.i = i; scene.add(l); return l; });
+  return { lamps, mesh };
 }
 
 // ---------- standing room ----------
-/** Deterministic spots for n people in an area: arcs facing the camp centre, skipping anything solid. */
-export function spotsFor(areaId, n, taken) {
-  const A = AREAS.find(a => a.id === areaId), out = [];
-  if (areaId === 'hall') {
-    const row = [[0, -31.3], [-2.9, -30.2], [2.9, -30.2], [-5.3, -28.6], [5.3, -28.6], [-7.5, -29.6], [7.5, -29.6], [-3.6, -27.2], [3.6, -27.2]];
-    for (const [x, z] of row) if (out.length < n) out.push({ x, z });
+const SIN = Math.sin(PITCH), COS = Math.cos(PITCH);
+const hides = (x, y, z) => { for (let d = 0.6; d < 15; d += 0.4) { const h = y + SIN * d; if (solids.some(o => o.h > h && covers(o, x, z + COS * d, 0.1))) return true; } return false; };
+/**
+ * Give everyone a place where the fixed camera sees them whole. Each person claims a box on screen
+ * (figure plus name) and no two boxes may touch. Full areas spill into the nearest free ground.
+ */
+export function arrange(people) {
+  const grid = [], boxes = [];
+  for (let z = -RZ + 2; z < RZ - 1.5; z += 0.5) for (let x = -RX + 2; x < RX - 1.9; x += 0.5) {
+    if ((x / (RX - 1.8)) ** 2 + (z / (RZ - 1.8)) ** 2 > 1 || blocked(x, z, 0.8)) continue;
+    grid.push({ x, z, y: groundY(x, z), own: AREAS.reduce((a, c) => Math.hypot(c.stage[0] - x, c.stage[1] - z) < Math.hypot(a.stage[0] - x, a.stage[1] - z) ? c : a) });
   }
-  const len = Math.hypot(A.x, A.z) || 1, fx = -A.x / len, fz = -A.z / len, base = Math.atan2(-fz, -fx);
-  // a horseshoe open toward the camp, skipping spots hidden behind props from the approach side
-  const ex = A.x + fx * 7.5, ez = A.z + fz * 7.5;
-  const hidden = (x, z) => { for (let i = 1; i < 20; i++) { const k = i / 20; if (solidHeight(ex + (x - ex) * k, ez + (z - ez) * k) > 0.9) return true; } return false; };
-  // seen from the approach, nobody should stand directly behind anybody else
-  const bearing = o => Math.atan2(o.x - ex, o.z - ez), crowded = (x, z) => out.some(o => { const d = bearing(o) - bearing({ x, z }); return Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) < 0.19; });
-  for (const strict of [true, false]) for (const R of [5, 7.7, 6.4, 10.2, 9, 2.4, 12.6]) {
-    const step = 2.95 / R, m = Math.floor((R < 6 ? 2 : 1.5) / step);
-    for (let i = 0; i <= m * 2 && out.length < n; i++) {
-      const j = i % 2 ? (i + 1) / 2 : -i / 2, a = base + j * step, x = A.x + Math.cos(a) * R, z = A.z + Math.sin(a) * R;
-      if (blocked(x, z, 0.8) || (strict && (hidden(x, z) || crowded(x, z))) || [...taken, ...out].some(o => Math.hypot(o.x - x, o.z - z) < 2.35)) continue;
-      out.push({ x, z });
+  for (const p of people) {
+    const A = AREAS.find(a => a.id === p.area), [sx, sz] = A.stage, w = Math.max(p.nameW, p.w * 0.8);
+    const cost = g => Math.hypot(g.x - sx, (g.z - sz) * 1.25) + (g.own === A ? 0 : 12);
+    for (const [gap, look] of [[1, true], [0.8, true], [0.55, true], [0.3, false], [0, false]]) {
+      let best = null, bc = Infinity;
+      for (const g of grid) {
+        const c = cost(g); if (c >= bc) continue;
+        const v = g.z * SIN - g.y * COS, box = [g.x - w / 2 * gap, g.x + w / 2 * gap, v - (p.h + 1.7) * gap, v + 0.2];
+        if (gap ? boxes.some(o => box[0] < o[1] && box[1] > o[0] && box[2] < o[3] && box[3] > o[2]) : people.some(q => q.x !== undefined && Math.hypot(q.x - g.x, q.z - g.z) < 0.9)) continue;
+        if (look && [0.1, 0.5, 0.95].some(t => [-0.3, 0, 0.3].some(q => hides(g.x + q * p.w, g.y + p.h * t * COS, g.z)))) continue;
+        best = { ...g, box }; bc = c;
+      }
+      if (best) { boxes.push(best.box); Object.assign(p, { x: best.x, y: best.y, z: best.z }); break; }
     }
   }
-  return out;
+  return people.filter(p => p.x !== undefined);
 }
