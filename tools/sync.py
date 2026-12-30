@@ -8,7 +8,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT.parent.parent / 'data' / 'wow-forever'
-PUBLISHED = ['docs/data', 'docs/img', 'tools/icon-cache.json', 'tools/render-meta.json', 'tools/item-levels.json']
+# The only player names that may ever be published, and only in a member's 'player' field.
+PLAYER_NAMES = {'Jack', 'Luke', 'Justin', 'Matt', 'Chris', 'Lauren', 'Phil', 'Shadow', 'Austin', 'Gabi', 'Clea', 'Ray'}
+PUBLISHED = ['tools/players.json', 'docs/data', 'docs/img', 'tools/icon-cache.json', 'tools/render-meta.json', 'tools/item-levels.json']
 
 
 def git(*a, check=True):
@@ -16,22 +18,41 @@ def git(*a, check=True):
 
 
 def privacy_check():
-    """Refuse to publish account ids or handles from the private owner list, or any unexpected field."""
+    """Refuse to publish anything from the private owner list except the approved first names in the 'player' field."""
     owners = json.loads((DATA / 'owners.json').read_text())
     roster = json.loads((ROOT / 'docs/data/roster.json').read_text())
+    players = json.loads((ROOT / 'tools/players.json').read_text())
     if set(roster) != {'guild', 'realm', 'faction', 'ruleset', 'count', 'members', 'asOf', 'asOfText'}:
         raise SystemExit('privacy check: unexpected roster field')
-    if any(set(m) - {'id', 'name', 'slug', 'level', 'race', 'cls', 'rank', 'img', 'profs', 'spec'} for m in roster['members']):
+    if any(set(m) - {'id', 'name', 'slug', 'player', 'level', 'race', 'cls', 'rank', 'img', 'profs', 'spec'} for m in roster['members']):
         raise SystemExit('privacy check: unexpected member field')
-    names = {w.lower() for m in roster['members'] for w in m['name'].split()}
-    blob = '\n'.join(p.read_text().lower() for p in (ROOT / 'docs/data').rglob('*.json'))
+    if any(not re.fullmatch(r'[^\W_]+(-[^\W_]+)*', k) or v not in PLAYER_NAMES for k, v in players.items()):
+        raise SystemExit('privacy check: players.json holds something other than an approved name')
+    if any(m.pop('player', None) != players.get(m['slug']) for m in roster['members']):
+        raise SystemExit('privacy check: a player name does not match players.json')
+
+    # everything else that gets published, with the approved field taken out
+    blob = json.dumps(roster, ensure_ascii=False) + '\n'.join(p.read_text() for p in (ROOT / 'docs/data/c').glob('*.json'))
     if re.search(r'\d{17,20}', blob):
         raise SystemExit('privacy check: something that looks like a Discord id')
+    game = {w for m in roster['members'] for w in re.findall(r'\w+', m['name'].lower())}  # character names are public
+    ordinary = {'unknown', 'guild', 'bank', 'discord', 'the', 'thunderclap', 'if', 'you', 'care', 'ai'}
+    private = set()
     for v in owners.values():
-        d = (v.get('discord') or '') if isinstance(v, dict) else ''
-        handle = d.split(' ')[0].strip('.@').lower()
-        if handle and handle not in names | {'unknown'} and re.search(rf'(?<!\w){re.escape(handle)}(?!\w)', blob):
-            raise SystemExit('privacy check: a private handle appears in the export')
+        if not isinstance(v, dict):
+            continue
+        for key, val in v.items():
+            if not isinstance(val, str):
+                continue
+            if key == 'discord':
+                private.add(val.split(' ')[0].strip('.@').lower())
+            elif key == 'owner':
+                private |= {w.lower() for w in re.findall(r'\b[A-Z]\w+', val)}
+            if ' ' in val and val.lower() != roster['guild'].lower():
+                private.add(val.lower())
+    for word in private - game - ordinary - {''}:
+        if re.search(rf'(?<!\w){re.escape(word)}(?!\w)', blob.lower()):
+            raise SystemExit('privacy check: something from the private owner list appears outside the player field')
 
 
 def main():

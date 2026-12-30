@@ -13,6 +13,7 @@ Live: https://peppajoke.github.io/guild-base/
 - `src/layout.js`: turns live ranks into levels where nobody hides anybody from the fixed camera.
 - `docs/`: the published site, including `docs/data/` and trimmed copies of the official character renders.
 - `tools/export.py`: turns local Blizzard API snapshots into `docs/data/`, copying only a fixed list of character fields.
+- `tools/players.json`: hand-kept, character slug to the player's first name. Characters without an entry show no player.
 - `tools/sync.py`: export, privacy check, then commit and push when something changed.
 
 ## Credits

@@ -11,7 +11,7 @@ export function createFilter(members) {
   const tally = get => { const c = new Map(); for (const m of members) for (const v of get(m)) c.set(v, (c.get(v) || 0) + 1); return [...c].sort((a, b) => a[0] < b[0] ? -1 : 1); };
   const main = new Set(members.flatMap(m => (m.profs || []).filter(p => p[3]).map(p => p[0]))), profs = tally(m => (m.profs || []).map(p => p[0]));
   const options = { prof: [['Main', profs.filter(p => main.has(p[0]))], ['Secondary', profs.filter(p => !main.has(p[0]))]], class: [['', tally(m => [m.cls])]], race: [['', tally(m => [m.race])]] };
-  const text = new Map(members.map(m => [m, plain([m.name, m.race, m.cls, m.spec, ...(m.profs || []).map(p => p[0])].join(' '))]));
+  const text = new Map(members.map(m => [m, plain([m.name, m.player, m.race, m.cls, m.spec, ...(m.profs || []).map(p => p[0])].filter(Boolean).join(' '))]));
   let hits = new Set(members);
 
   const F = {

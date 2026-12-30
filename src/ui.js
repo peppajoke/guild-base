@@ -74,8 +74,8 @@ export function initRoster(data, filter, { choose, thumb }) {
   const list = $('list'), q = $('q'), level = $('fLevel');
   const rows = data.members.map(m => {
     const im = h('span', { class: 'thumb', style: { '--c': classColor(m.cls) } });
-    const go = h('button', { class: 'go', 'aria-label': `Inspect ${m.name}, level ${m.level} ${m.race} ${m.cls}, ${rankName(m.tier)}`, onclick: () => choose(m.id) }, im,
-      h('span', { class: 'who' }, h('b', { style: { color: classColor(m.cls) } }, m.name), h('small', {}, `${m.level} ${m.race} ${m.cls}`), h('small', { class: 'dim prof' })));
+    const go = h('button', { class: 'go', 'aria-label': `Inspect ${m.name}, level ${m.level} ${m.race} ${m.cls}, ${rankName(m.tier)}${m.player ? `, played by ${m.player}` : ''}`, onclick: () => choose(m.id) }, im,
+      h('span', { class: 'who' }, h('b', { style: { color: classColor(m.cls) } }, m.name), h('small', {}, `${m.level} ${m.race} ${m.cls}`), h('small', { class: 'dim prof' }), m.player && h('small', { class: 'by' }, `Played by ${m.player}`)));
     return { m, li: h('li', {}, go), im, note: go.querySelector('.prof') };
   });
   const heads = uniqRanks(data.members).map(rank => ({ rank, li: h('li', { class: 'rk', style: { '--r': rankColor(rank) } }, crestImg(rank), h('h3', {}, rankName(rank)), h('span', {})) }));
@@ -145,7 +145,7 @@ export async function inspect(m, { step, picture, goTo, onClose }) {
   const bar = h('div', { class: 'tabs', role: 'tablist', onkeydown: e => { const i = tabs.indexOf(document.activeElement), d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d && i >= 0) { const n = tabs[(i + d + 3) % 3]; n.click(); n.focus(); } } }, tabs);
   const url = `https://worldofwarcraft.blizzard.com/forever/us/armory/character/${encodeURIComponent(m.slug)}`;
   dlg.style.setProperty('--c', classColor(m.cls));
-  dlg.replaceChildren(h('header', {}, crestImg(m.tier, 'big'), h('div', { class: 'ttl' }, h('h2', { id: 'iname' }, m.name), h('p', {}, `Level ${m.level} ${m.race} `, h('b', {}, m.cls), h('span', { class: 'rank', title: RANK_NOTE, style: { '--r': rankColor(m.tier) } }, `  ·  ${rankName(m.tier)}`), m.spec && h('span', { class: 'dim' }, `  ·  ${m.spec}`))),
+  dlg.replaceChildren(h('header', {}, crestImg(m.tier, 'big'), h('div', { class: 'ttl' }, h('h2', { id: 'iname' }, m.name), h('p', {}, `Level ${m.level} ${m.race} `, h('b', {}, m.cls), h('span', { class: 'rank', title: RANK_NOTE, style: { '--r': rankColor(m.tier) } }, `  ·  ${rankName(m.tier)}`), m.spec && h('span', { class: 'dim' }, `  ·  ${m.spec}`)), m.player && h('p', { class: 'by' }, `Played by ${m.player}`)),
     h('div', { class: 'acts' }, h('button', { type: 'button', class: 'sq', 'aria-label': 'Previous member', onclick: () => step(-1) }, '‹'), h('button', { type: 'button', class: 'sq', 'aria-label': 'Next member', onclick: () => step(1) }, '›'), h('button', { type: 'button', class: 'sq', id: 'iclose', 'aria-label': 'Close', onclick: () => dlg.close() }, '✕'))),
     bar, body, h('footer', {}, h('button', { type: 'button', class: 'mini', onclick: () => { dlg.close(); goTo(m.id); } }, 'Find in camp'), m.img && h('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, 'Official armory page')));
   dlg.onclose = () => { token++; hideTip(); onClose(); back?.focus?.({ preventScroll: true }); };

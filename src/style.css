@@ -54,6 +54,7 @@ h3{margin:0;flex:1;font:400 18px Metamorphous,Georgia,serif;color:var(--r)}
 .crest{width:30px;height:30px;flex:none}
 .crest.big{width:58px;height:58px}
 .rank{color:var(--r);font-weight:700}
+.by{color:#ffe2a0}
 .cr{display:flex;align-items:center;gap:7px;color:var(--r);font-weight:700;margin:2px 0}
 #none{padding:20px 0;text-align:center}
 

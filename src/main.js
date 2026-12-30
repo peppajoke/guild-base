@@ -53,7 +53,7 @@ addEventListener('keydown', e => {
 function card(m, x, y) {
   const c = $('card'); c.hidden = !m; if (!m) return;
   c.style.setProperty('--c', classColor(m.cls));
-  c.replaceChildren(...[h('b', {}, m.name), h('span', {}, `Level ${m.level} ${m.race} ${m.cls}`), h('span', { class: 'cr', style: { '--r': rankColor(m.tier) } }, crestImg(m.tier), rankName(m.tier)), m.spec && h('span', { class: 'dim' }, m.spec), h('span', { class: 'hint' }, 'Click to inspect')].filter(Boolean));
+  c.replaceChildren(...[h('b', {}, m.name), h('span', {}, `Level ${m.level} ${m.race} ${m.cls}`), h('span', { class: 'cr', style: { '--r': rankColor(m.tier) } }, crestImg(m.tier), rankName(m.tier)), m.spec && h('span', { class: 'dim' }, m.spec), m.player && h('span', { class: 'by' }, `Played by ${m.player}`), h('span', { class: 'hint' }, 'Click to inspect')].filter(Boolean));
   const w = c.offsetWidth, t = c.offsetHeight;
   c.style.left = `${x + 18 + w > innerWidth - 8 ? x - w - 18 : x + 18}px`; c.style.top = `${clamp(y + 14, 8, innerHeight - t - 8)}px`;
 }

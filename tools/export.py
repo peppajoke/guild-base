@@ -299,6 +299,7 @@ def main():
     ids = {str(i['item']['id']) for r in raw.values() for i in (r['equipment'] or {}).get('equipped_items', [])}
     levels = item_levels(ids)
 
+    players = load(ROOT / 'tools' / 'players.json', {})  # hand-kept: character slug -> first name to show. The only source of player names.
     changed, people, seen = [], [], set()
     for m in roster['members']:
         ch, slug = m['character'], m['character']['slug']
@@ -315,6 +316,7 @@ def main():
             'id': cid,
             'name': ' '.join(x for x in (ch['name'], ch.get('surname')) if x),
             'slug': slug,
+            'player': players.get(slug),
             'level': prof.get('level') or ch.get('level'),
             'race': race, 'cls': cls, 'rank': m.get('rank'),
             'img': render(cid, r['character-media']),
