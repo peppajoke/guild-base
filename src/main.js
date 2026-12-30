@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { buildWorld } from './world.js';
+import { levelBadge } from './badge.js';
 import { createFilter } from './filter.js';
 import { PITCH, plan } from './layout.js';
 import { LAIR, rankColor, rankName, tierOf } from './ranks.js';
@@ -53,7 +54,7 @@ addEventListener('keydown', e => {
 function card(m, x, y) {
   const c = $('card'); c.hidden = !m; if (!m) return;
   c.style.setProperty('--c', classColor(m.cls));
-  c.replaceChildren(...[h('b', {}, m.name), h('span', {}, `Level ${m.level} ${m.race} ${m.cls}`), h('span', { class: 'cr', style: { '--r': rankColor(m.tier) } }, crestImg(m.tier), rankName(m.tier)), m.spec && h('span', { class: 'dim' }, m.spec), m.player && h('span', { class: 'by' }, `Played by ${m.player}`), h('span', { class: 'hint' }, 'Click to inspect')].filter(Boolean));
+  c.replaceChildren(...[h('b', {}, m.name), h('span', { class: 'lvl' }, levelBadge(m.level), `${m.race} ${m.cls}`), h('span', { class: 'cr', style: { '--r': rankColor(m.tier) } }, crestImg(m.tier), rankName(m.tier)), m.spec && h('span', { class: 'dim' }, m.spec), m.player && h('span', { class: 'by' }, `Played by ${m.player}`), h('span', { class: 'hint' }, 'Click to inspect')].filter(Boolean));
   const w = c.offsetWidth, t = c.offsetHeight;
   c.style.left = `${x + 18 + w > innerWidth - 8 ? x - w - 18 : x + 18}px`; c.style.top = `${clamp(y + 14, 8, innerHeight - t - 8)}px`;
 }
@@ -81,14 +82,14 @@ function start() {
   discs.frustumCulled = false; scene.add(discs);
   const ring = new THREE.Mesh(new THREE.RingGeometry(1.05, 1.22, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 })); ring.visible = false; scene.add(ring);
   // cutouts stand nearly upright, so heads clear the level behind, and are stretched to cancel the camera's foreshortening
-  const LEAN = 0.12, TALL = 1 / Math.cos(PITCH - LEAN), loader = new THREE.TextureLoader(), names = $('names');
+  const small = innerWidth < 800 || innerHeight < 500, LEAN = 0.12, TALL = 1 / Math.cos(PITCH - LEAN), loader = new THREE.TextureLoader(), names = $('names');
   // people outside the filter stay exactly where they are, turned to shadow
-  function shade(p) { const off = !filter.matches(p.m); if (p.dim) p.dim.value = off ? 1 : 0; if (p.fig) p.fig.material.color.setScalar(off ? 0.5 : 1); }
+  function shade(p) { const off = !filter.matches(p.m); if (p.dim) p.dim.value = off ? 1 : 0; if (p.fig) p.fig.material.color.setScalar(off ? 0.5 : 1); p.badge?.classList.toggle('dim', off); }
   people.forEach((p, i) => {
     discs.setMatrixAt(i, new THREE.Matrix4().makeScale(p.size, 1, p.size).setPosition(p.x, p.y + 0.12, p.z));
     p.g = new THREE.Group(); p.g.position.set(p.x, p.y, p.z); scene.add(p.g);
     p.head = new THREE.Vector3(p.x, p.y + p.h * TALL * Math.cos(LEAN) + 0.05, p.z - p.h * TALL * Math.sin(LEAN));
-    p.label = h('span', { style: { '--c': classColor(p.m.cls) } }); names.append(p.label);
+    p.label = h('span', { style: { '--c': classColor(p.m.cls) } }); p.badge = levelBadge(p.m.level); names.prepend(p.badge); names.append(p.label);
     const standInFigure = () => { p.fig = figure(p.m.race, p.m.cls); p.fig.scale.setScalar(p.h / p.fig.userData.h); p.fig.rotation.x = -0.35; p.g.add(p.fig); shade(p); };
     if (!p.m.img) return standInFigure();
     const { w, h: ph, ax } = p.m.img, W = w / 1200 * PX * p.size, H = ph / 1200 * PX * p.size;
@@ -161,6 +162,7 @@ const dx = v.x - fit.x, dz = v.z - fit.z, over = Math.hypot(dx / (Math.max(L.hw,
     aim(x, y); let best = null, bd = Infinity;
     for (const p of people) { const o = p.bill || p.fig, r = o && ray.intersectObject(o, false).find(r => !p.mask || p.mask(r.uv)); if (r && r.distance < bd) { bd = r.distance; best = p; } }
     if (best) return best;
+    best = people.find(p => p.tag && x >= p.tag[0] && x <= p.tag[2] && y >= p.tag[1] && y <= p.tag[3]); if (best) return best;
     best = people.find(p => p.box && x >= p.box[0] && x <= p.box[2] && y >= p.box[1] && y <= p.box[3]); if (best) return best; // names count too
     let d = reach; for (const p of people) { const a = toScreen(p.g.position), b = toScreen(p.head), t = clamp((y - b[1]) / (a[1] - b[1] || 1), 0, 1), q = Math.hypot(b[0] + (a[0] - b[0]) * t - x, b[1] + (a[1] - b[1]) * t - y); if (q < d) { d = q; best = p; } }
     return best;
@@ -206,12 +208,21 @@ const dx = v.x - fit.x, dz = v.z - fit.z, over = Math.hypot(dx / (Math.max(L.hw,
 
   // ---------- names: fixed size on screen; when crowded, higher ranks win and the rest wait for a closer zoom ----------
   const measure = () => people.forEach(p => { p.lw = p.label.offsetWidth; p.lh = p.label.offsetHeight; });
+  // ---------- level badges: always at the viewer's right of the feet, shrinking a little on small screens but never hidden ----------
+  function placeBadges() {
+    const m = scale(view.d), px = clamp(m * 1.5, small ? 17 : 25, 46); // whole badge, flares included, is 56/46 of this
+    return people.map(p => {
+      const [fx, fy] = toScreen(p.g.position), x = fx + p.h * 0.17 * m + px * 0.42, y = fy - px * 0.06, r = px / 2;
+      p.badge.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%) scale(${(px / 46).toFixed(3)})`;
+      return p.tag = [x - r, y - r, x + r, y + r];
+    });
+  }
   function layoutNames() {
-    const big = clamp(scale(view.d) / 26, 0.86, 1.3), put = [], on = filter.active(), hot = p => p === hover || p === focus, order = [...people].sort((a, b) => hot(b) - hot(a)); // people are already in rank order
+    const big = clamp(scale(view.d) / 26, 0.86, 1.3), put = placeBadges(), on = filter.active(), hot = p => p === hover || p === focus, order = [...people].sort((a, b) => hot(b) - hot(a)); // people are already in rank order
     for (const p of order) {
       const [x, y] = toScreen(p.head); let spot = null;
       // a filtered view has few names, so work harder to fit each one: a little smaller, then nudged
-      if (hot(p) || !on || filter.matches(p.m)) for (const [k, dx, dy] of on ? [[1, 0, 0], [0.86, 0, 0], [0.86, 0, -12], [0.86, -14, 0], [0.86, 14, 0], [0.8, 0, 12], [0.8, 0, -24], [0.8, -22, -10], [0.8, 22, -10]] : [[1, 0, 0]]) {
+      if (hot(p) || !on || filter.matches(p.m)) for (const [k, dx, dy] of on || small ? [[1, 0, 0], [0.86, 0, 0], [0.86, 0, -12], [0.86, -14, 0], [0.86, 14, 0], [0.8, 0, 12], [0.8, 0, -24], [0.8, -22, -10], [0.8, 22, -10]] : [[1, 0, 0]]) {
         const s = big * k, b = [x + dx - p.lw * s / 2, y + dy - p.lh * s - 1, x + dx + p.lw * s / 2, y + dy - 1];
         if (hot(p) || !put.some(o => b[0] < o[2] + 2 && b[2] > o[0] - 2 && b[1] < o[3] && b[3] > o[1])) { spot = { s, b, dx, dy }; break; }
       }
@@ -221,7 +232,7 @@ const dx = v.x - fit.x, dz = v.z - fit.z, over = Math.hypot(dx / (Math.max(L.hw,
   }
   filter.onChange(() => {
     if (focus && filter.active() && !filter.matches(focus.m)) focus = null;
-    for (const p of people) { shade(p); p.label.replaceChildren(p.m.name.replace(' ', '\n'), ...filter.skills(p.m).map(q => h('i', {}, `\n${filter.severalProfessions() ? `${q[0]} ` : ''}${q[1]}`))); }
+    for (const p of people) { shade(p); p.label.replaceChildren(p.m.name.replace(' ', '\n'), ...filter.skills(p.m).map(q => h('i', {}, `\n${filter.severalProfessions() ? q[0] : 'Skill'} ${q[1]}`))); }
     measure(); dirty = fresh = true;
   });
 

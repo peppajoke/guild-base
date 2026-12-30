@@ -31,7 +31,7 @@ function attempt(ranks, cap, at, narrow) { // px = expected pixels per metre, wh
       const m = Math.floor(list.length / R) + (r >= R - list.length % R ? 1 : 0), row = folk.slice(at, at += m), lo = i === 0 && r === 0 ? 0 : r ? 2.2 * SIN : 3.1 * SIN + step * COS;
       let best = null;
       for (const xs of rowsFor(m, Math.max(cap, cw), cw)) {
-        const boxAt = d => row.map((f, k) => [xs[k] - f.w / 2, xs[k] + f.w / 2, v + d - f.h - lh - plinth * COS, v + d + 0.15 - plinth * COS]);
+        const boxAt = d => row.map((f, k) => [xs[k] - f.w / 2, xs[k] + f.w / 2, v + d - f.h - lh - plinth * COS, v + d + (narrow ? 1.05 : 0.8) - plinth * COS]);
         let d = lo; while (d < lo + 9 && boxAt(d).some(b => boxes.some(o => hit(b, o)))) d += 0.1;
         const cost = d * 2 - Math.min(1.9, (xs[1] ?? 0) - (xs[0] ?? 0)) * 0.05 - (m < 5 && m > 1 && !narrow ? xs[m - 1] * 0.06 : 0);
         if (!best || cost < best.cost) best = { cost, d, xs, b: boxAt(d) };
