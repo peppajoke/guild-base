@@ -34,7 +34,7 @@ export class Builder {
     for (let i = 0; i < a.count; i++) {
       const v = new THREE.Vector3().fromBufferAttribute(a, i);
       if (jit) {
-        const k = `${v.x.toFixed(2)},${v.y.toFixed(2)},${v.z.toFixed(2)}`;
+        const k = `${Math.round(v.x * 100)},${Math.round(v.y * 100)},${Math.round(v.z * 100)}`;
         if (!seen.has(k)) seen.set(k, [rnd(-jit, jit), rnd(-jit, jit), rnd(-jit, jit)]);
         const o = seen.get(k); v.x += o[0]; v.y += o[1]; v.z += o[2];
       }

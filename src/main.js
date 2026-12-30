@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { buildWorld } from './world.js';
 import { createFilter } from './filter.js';
 import { PITCH, plan } from './layout.js';
-import { rankColor, rankName, tierOf } from './ranks.js';
+import { LAIR, rankColor, rankName, tierOf } from './ranks.js';
 import { buildFx, tickRune } from './fx.js';
 import { classColor, figure, portrait } from './figures.js';
 import { $, h, initRoster, drawer, inspect as openInspect, inspectOpen, crestImg } from './ui.js';
@@ -70,9 +70,11 @@ function start() {
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(22, 1, 5, 900), TAN = Math.tan(11 * Math.PI / 180), SIN = Math.sin(PITCH), COS = Math.cos(PITCH);
 
   // ---------- people: levels come straight from the live rank of whoever is on the roster ----------
-  const ranks = [...new Set(data.members.map(m => m.tier))].sort((a, b) => a - b).map(rank => ({ rank, list: data.members.filter(m => m.tier === rank).map(m => ({ m, w: m.img ? m.img.w / 1200 * PX : 2.2, h: m.img ? m.img.k * PX : 3.1 })) }));
-  const L = plan(ranks, innerWidth - 20, innerHeight - $('top').offsetHeight - (innerWidth < 800 || innerHeight < 500 ? 130 : 142));
-  const people = L.tiers.flatMap(t => t.folk.map(f => ({ m: f.p.m, w: f.p.w * f.size, h: f.p.h * f.size, size: f.size, x: f.x, y: f.y, z: f.z, tier: t })));
+  const crowd = tier => data.members.filter(m => m.tier === tier).map(m => ({ m, w: m.img ? m.img.w / 1200 * PX : 2.2, h: m.img ? m.img.k * PX : 3.1 }));
+  const ranks = [...new Set(data.members.map(m => m.tier))].filter(t => t !== LAIR).sort((a, b) => a - b).map(rank => ({ rank, list: crowd(rank) }));
+  const L = plan(ranks, crowd(LAIR), LAIR, innerWidth - 20, innerHeight - $('top').offsetHeight - (innerWidth < 800 || innerHeight < 500 ? 130 : 142));
+  const places = [...L.tiers, L.lair].sort((a, b) => a.rank - b.rank); // every rank's spot, in rank order
+  const people = places.flatMap(t => t.folk.map(f => ({ m: f.p.m, w: f.p.w * f.size, h: f.p.h * f.size, size: f.size, x: f.x, y: f.y, z: f.z, tier: t })));
   const world = buildWorld(scene, touch, L), fxTime = buildFx(scene), slopeY = z => L.y0 + L.slope * z, RISE = SIN - L.slope * COS; // RISE: screen metres per metre of z along the slope
   const byPerson = new Map(people.map(p => [p.m.id, p]));
   const discs = new THREE.InstancedMesh(new THREE.CircleGeometry(0.95, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: blobTex(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 }), people.length);
@@ -113,7 +115,7 @@ function start() {
   const reachZ = (L.front - L.back) * 0.5;
   function limit(v) { // zoomed right out the view is locked on the camp; zooming in frees it to pan as far as the edge
     v.d = clamp(v.d, near(), fit.d); const k = Math.min(1, (1 - v.d / fit.d) * 2.5);
-const dx = v.x - fit.x, dz = v.z - fit.z, over = Math.hypot(dx / (L.hw + 7), dz / reachZ); // stay on the stronghold
+const dx = v.x - fit.x, dz = v.z - fit.z, over = Math.hypot(dx / (Math.max(L.hw, L.lair.x + L.lair.w / 2) + 7), dz / reachZ); // stay on the stronghold
     if (over > k) { v.x = fit.x + dx * k / over; v.z = fit.z + dz * k / over; } return v;
   }
   const onSlope = (y, z) => (z * SIN - y * COS + L.y0 * COS) / RISE; // z of the slope point that sits at the same height on screen
@@ -128,13 +130,14 @@ const dx = v.x - fit.x, dz = v.z - fit.z, over = Math.hypot(dx / (L.hw + 7), dz 
     return v;
   }
   const around = l => l.flatMap(p => [-1, 1].flatMap(q => [new THREE.Vector3(p.x + q * 2, p.y, p.z + 0.6), new THREE.Vector3(p.x + q * 2, p.head.y + 1.4, p.head.z)]));
+  const lairCorners = () => { const G = L.lair, up = G.tall - G.deep * SIN; return [-1, 1].flatMap(q => [new THREE.Vector3(G.x + q * G.w / 2, G.y, G.z + G.deep + 0.6), new THREE.Vector3(G.x + q * G.w * 0.4, G.y + up * COS, G.z - up * SIN)]); };
   const opening = () => { const v = copy(fit); if (scale(v.d) < 6) { const t = L.tiers[Math.min(3, L.tiers.length - 1)]; v.d = H / 2 / TAN / 11; v.z = onSlope(t.y, t.front); } return limit(v); }; // very short screens start closer, on the upper ranks
   function size() {
     W = innerWidth; H = innerHeight; renderer.setPixelRatio(dpr); renderer.setSize(W, H, false); cam.aspect = W / H;
     const wide = W >= 800 && $('roster').classList.contains('open');
     usable = { l: 10, r: W - (wide ? 394 : 10), t: $('top').offsetHeight - 14, b: H - $('bar').offsetHeight + 16 };
     cam.setViewOffset(W, H, W / 2 - (usable.l + usable.r) / 2, H / 2 - (usable.t + usable.b) / 2, W, H); // centre on the uncovered part
-    const top = L.tiers[0]; fit = frameOf([...around(people), ...L.tiers.flatMap(t => [-1, 1].map(q => new THREE.Vector3(q * (t.hw + 0.4), t.y, t.front))), new THREE.Vector3(0, top.y + 9, L.back + 1.6), new THREE.Vector3(0, 0, L.front + 1.2)]);
+    const top = L.tiers[0]; fit = frameOf([...around(people), ...L.tiers.flatMap(t => [-1, 1].map(q => new THREE.Vector3(q * (t.hw + 0.4), t.y, t.front))), ...lairCorners(), new THREE.Vector3(0, top.y + 9, L.back + 1.6), new THREE.Vector3(0, 0, L.front + 1.2)]);
     if (!glide) Object.assign(view, atHome ? opening() : limit(view)); dirty = true;
   }
   function moveTo(v, instant, area = null) {
@@ -148,7 +151,7 @@ const dx = v.x - fit.x, dz = v.z - fit.z, over = Math.hypot(dx / (L.hw + 7), dz 
   const buttons = new Map(), addButton = (id, label, name, go) => { const e = h('button', { type: 'button', onclick: go, 'aria-label': label, title: label, 'aria-pressed': 'false' }, ...name); buttons.set(id, e); $('areas').append(e); };
   function mark(id) { if (id === active) return; buttons.get(active)?.setAttribute('aria-pressed', 'false'); active = id; buttons.get(id)?.setAttribute('aria-pressed', 'true'); }
   addButton('all', 'Whole base', [h('span', { class: 'long' }, 'Whole base'), h('span', { class: 'short' }, 'All')], whole);
-  for (const t of L.tiers) addButton(t.rank, `${rankName(t.rank)} (${t.n})`, [crestImg(t.rank), h('span', { class: 'long' }, rankName(t.rank)), h('i', {}, String(t.n))], () => { focus = null; const v = frameOf(around(people.filter(p => p.tier === t))); v.d = Math.max(v.d, H / 2 / TAN / (W < 800 ? 34 : 46)); moveTo(v, false, t.rank); });
+  for (const t of places) addButton(t.rank, `${rankName(t.rank)} (${t.n})`, [crestImg(t.rank), h('span', { class: 'long' }, rankName(t.rank)), h('i', {}, String(t.n))], () => { focus = null; const v = frameOf([...around(people.filter(p => p.tier === t)), ...(t === L.lair ? lairCorners() : [])]); v.d = Math.max(v.d, H / 2 / TAN / (W < 800 ? 34 : 46)); moveTo(v, false, t.rank); });
 
   // ---------- pointer ----------
   const ray = new THREE.Raycaster(), nd = new THREE.Vector2(), plane = new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(0, 1, -L.slope).normalize(), new THREE.Vector3(0, L.y0, 0));

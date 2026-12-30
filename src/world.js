@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Builder, rnd, srand } from './build.js';
-import { fires, embers, glows, banners, runeDecal } from './fx.js';
+import { fires, embers, glows, mists, banners, runeDecal } from './fx.js';
+import { lair, lairPictures } from './lair.js';
 import { isGround, rankColor } from './ranks.js';
 
 const WOOD = '#6b4529', DARKWOOD = '#432a1b', HIDE = '#b98d5a', HIDE2 = '#93653c', IRON = '#55535c', BONE = '#e6d9b8',
@@ -12,7 +13,7 @@ const HERE = { from: [0, 0], x: 0, z: 0, ry: 0, k: 1 };
 let T = HERE;
 const move = (x, z) => { const c = Math.cos(T.ry), q = Math.sin(T.ry), dx = (x - T.from[0]) * T.k, dz = (z - T.from[1]) * T.k; return [T.x + dx * c + dz * q, T.z - dx * q + dz * c]; };
 function build(b, id, fn) { T = AREAS[id]; b.at(T.x, 0, T.z, T.ry, () => b.at(-T.from[0], 0, -T.from[1], 0, fn), T.k); T = HERE; }
-const put = (list, ...rows) => { for (const [x, y, z, size, pal] of rows) { const [u, v] = move(x, z); list.push([u, y * T.k, v, size * T.k, pal]); } };
+const put = (list, ...rows) => { for (const [x, y, z, size, pal] of rows) { const [u, v] = move(x, z); list.push([u, y * T.k + (T.y || 0), v, size * T.k, pal]); } };
 const flag = f => { const [x, z] = move(f.x, f.z); banners.push({ x, z, y: f.y * T.k, ry: f.ry + T.ry, w: f.w * T.k, h: f.h * T.k, rank: f.rank }); };
 
 // ---------- props ----------
@@ -134,7 +135,7 @@ function stronghold(b, L) {
     }
   });
   // raw rock left standing on the outer shoulders, so the levels look carved out of the mesa
-  for (let i = 2; i < N; i++) { const t = tiers[i], u = tiers[i - 1]; for (const q of [-1, 1]) for (let z = back - 1; z < u.front - 4; z += 3.1) for (let x = u.hw + 2.6; x < t.hw - 0.4; x += 3) { const r = rnd(1.5, 2.3), h = rnd(1.6, 3.6) + (u.front - z) * 0.09; b.add(new THREE.CylinderGeometry(r * 0.65, r, h, 7, 2), rnd() > 0.5 ? REDROCK : REDROCK2, { p: [q * (x + rnd(-0.4, 0.4)), t.y + h / 2 - 0.2, z + rnd(-0.8, 0.8)], r: [0, rnd(6), 0], jit: 0.32, vary: 0.13, ao: 0.5 }); } }
+  for (let i = 2; i < N; i++) { const t = tiers[i], u = tiers[i - 1]; for (const q of [-1, 1]) for (let z = back - 1; z < u.front - 4; z += 3.1) for (let x = u.hw + 2.6; x < t.hw - 0.4; x += 3) { if (q > 0 && Math.abs(x - L.lair.x) < L.lair.w / 2 + 2.4 && z > L.lair.z - 7) continue; const r = rnd(1.5, 2.3), h = rnd(1.6, 3.6) + (u.front - z) * 0.09; b.add(new THREE.CylinderGeometry(r * 0.65, r, h, 7, 2), rnd() > 0.5 ? REDROCK : REDROCK2, { p: [q * (x + rnd(-0.4, 0.4)), t.y + h / 2 - 0.2, z + rnd(-0.8, 0.8)], r: [0, rnd(6), 0], jit: 0.32, vary: 0.13, ao: 0.5 }); } }
   throne(b, tiers[0], back);
 }
 
@@ -267,15 +268,15 @@ function perimeter(b, L) {
     spike(b, x, z, (3 + rnd(-0.3, 0.6)) * (1 - Math.max(0, z / RZ) * 0.5), 0.4, a, 0.34);
   }
   // red-rock cliffs: the stronghold is cut into the tallest of them, and the side toward the viewer stays open
-  const top = L.tiers[0].y;
+  const top = L.tiers[0].y, G = L.lair, nook = (x, z) => Math.abs(x - G.x) < G.w / 2 + 5 ? Math.min(z, G.z - 5 * G.k - 6) : z; // cut back around the lair
   for (let ring = 0; ring < 5; ring++) for (let i = 0; i < 52; i++) {
     const [x, z] = at((i + ring * 0.5) / 52 * Math.PI * 2 + rnd(-0.03, 0.03), 7 + ring * 7 + rnd(-1, 1)); if (z > RZ * 0.1 - ring * 3) continue;
     const h = 3 + ring * 2.4 + rnd(0, 3.6), w = rnd(4, 5.8);
-    b.add(new THREE.CylinderGeometry(w * 0.72, w, h, 8, 3), ring % 2 ? REDROCK2 : REDROCK, { p: [x, h / 2 - 0.5, z], r: [0, rnd(6), 0], jit: 0.6, vary: 0.13, ao: 0.5 });
+    b.add(new THREE.CylinderGeometry(w * 0.72, w, h, 8, 3), ring % 2 ? REDROCK2 : REDROCK, { p: [x, h / 2 - 0.5, z > -L.RZ * 0.6 && x > G.x ? z : nook(x, z)], r: [0, rnd(6), 0], jit: 0.6, vary: 0.13, ao: 0.5 });
   }
   for (let row = 0; row < 3; row++) for (let x = -L.hw - 7; x <= L.hw + 7; x += 4.2) {
     const h = top + 1.5 + row * 3.5 + rnd(-1.5, 3) - Math.max(0, Math.abs(x) - L.tiers[0].hw) * 0.45, w = rnd(3.6, 5);
-    b.add(new THREE.CylinderGeometry(w * 0.74, w, h, 8, 4), row % 2 ? REDROCK2 : REDROCK, { p: [x + rnd(-1, 1), h / 2 - 0.5, L.back - 4.2 - row * 5], r: [0, rnd(6), 0], jit: 0.6, vary: 0.13, ao: 0.5 });
+    b.add(new THREE.CylinderGeometry(w * 0.74, w, h, 8, 4), row % 2 ? REDROCK2 : REDROCK, { p: [x + rnd(-1, 1), h / 2 - 0.5, nook(x, L.back - 4.2) - row * 5], r: [0, rnd(6), 0], jit: 0.6, vary: 0.13, ao: 0.5 });
   }
   for (let i = 0; i < 26; i++) { const x = rnd(-60, 60), z = rnd(0, RZ + 26); if (Math.abs(x) > RX + 4 || (z > RZ + 4 && Math.abs(x) > 5)) rockCluster(b, x, z, rnd(0.6, 1.7)); }
 }
@@ -327,6 +328,7 @@ export function buildWorld(scene, low, L) {
   };
   const b = new Builder();
   for (const [id, fn] of Object.entries({ forge, yard, lodge, ritual, gate })) build(b, id, () => fn(b));
+  const G = L.lair; T = { from: [0, 0], x: G.x, y: G.y, z: G.z, ry: 0, k: 1 }; b.at(G.x, G.y, G.z, 0, () => lair(b, G, { put, fires, glows, embers, mists })); T = HERE; lairPictures(scene, G);
   stronghold(b, L); perimeter(b, L); scatter(b, L);
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const mesh = b.mesh(mat); mesh.castShadow = mesh.receiveShadow = true; scene.add(mesh);
@@ -343,6 +345,6 @@ export function buildWorld(scene, low, L) {
   Object.assign(sun.shadow.camera, { left: -54, right: 54, top: 54, bottom: -54, near: 1, far: 170 }); sun.shadow.mapSize.setScalar(low ? 1536 : 3072); sun.shadow.bias = -0.0012; sun.shadow.normalBias = 0.05;
   scene.add(sun);
   const top = L.tiers[0], mid = L.tiers[Math.min(2, L.tiers.length - 1)];
-  const lamps = [[0, top.y + 4.6, top.folk[0].z + 2.6, '#ffcf70', 130, 17], [0, mid.y + 5, mid.front + 1, '#ffb060', 60, 20], [AREAS.forge.x, 2.4, AREAS.forge.z - 2, '#ff7a28', 60, 13], [AREAS.lodge.x, 2.2, AREAS.lodge.z - 1, '#3fe0d0', 55, 13], [AREAS.ritual.x, 2.6, AREAS.ritual.z, '#a94fff', 70, 13]].map(([x, y, z, c, i, d]) => { const l = new THREE.PointLight(c, i, d, 1.7); l.position.set(x, y, z); l.userData.i = i; scene.add(l); return l; });
+  const lamps = [[0, top.y + 4.6, top.folk[0].z + 2.6, '#ffcf70', 130, 17], [0, mid.y + 5, mid.front + 1, '#ffb060', 60, 20], [AREAS.forge.x, 2.4, AREAS.forge.z - 2, '#ff7a28', 60, 13], [AREAS.lodge.x, 2.2, AREAS.lodge.z - 1, '#3fe0d0', 55, 13], [AREAS.ritual.x, 2.6, AREAS.ritual.z, '#a94fff', 70, 13], [G.x + 0.4, G.y + 3.4, G.z + 0.6, '#8dff3a', 75, 13]].map(([x, y, z, c, i, d]) => { const l = new THREE.PointLight(c, i, d, 1.7); l.position.set(x, y, z); l.userData.i = i; scene.add(l); return l; });
   return { lamps };
 }

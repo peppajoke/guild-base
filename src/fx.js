@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { crest, rankColor } from './ranks.js';
 
-// Filled in by world.js. Fire/glow/ember palette index: 0 orange, 1 spirit teal, 2 fel violet.
-export const fires = [], glows = [], embers = [], banners = [];
-const PAL = [['#fff0b0', '#ff8a1c', '#d1290a'], ['#eafffb', '#3fe0cf', '#0f6f8f'], ['#f7e2ff', '#b25cff', '#5a16b8']];
+// Filled in by world.js. Fire/glow/ember palette index: 0 orange, 1 spirit teal, 2 fel violet, 3 sickly green.
+export const fires = [], glows = [], embers = [], mists = [], banners = [];
+const PAL = [['#fff0b0', '#ff8a1c', '#d1290a'], ['#eafffb', '#3fe0cf', '#0f6f8f'], ['#f7e2ff', '#b25cff', '#5a16b8'], ['#f6ffd0', '#9dff3c', '#2f7a12']];
 
 /** Original guild mark: a lightning bolt splitting a spiked drum ring. Not a Blizzard emblem. */
 export function emblem(g, r, ring, bolt) {
@@ -54,6 +54,13 @@ export function buildFx(scene) {
         vec4 m=viewMatrix*vec4(at.xyz,1.); m.xy+=position.xy*at.w; m.z+=.4; gl_Position=projectionMatrix*m; }`,
     fragmentShader: `varying vec2 u; varying vec3 v1; varying float ph; void main(){ float d=max(0.,1.-length(u)); gl_FragColor=vec4(v1*d*d*.5*ph,1.); }`,
   }));
+  // low fog that never quite holds still
+  const mist = new THREE.Mesh(quads(mists), new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, uniforms: { t: time },
+    vertexShader: `${BILL}
+      void main(){ u=position.xy*2.; v1=c1; ph=at.x*1.3+at.z; vec4 m=viewMatrix*vec4(at.xyz+vec3(sin(t*.23+ph)*.5,0.,0.),1.); m.xy+=position.xy*vec2(at.w*1.35,at.w*.5); gl_Position=projectionMatrix*m; }`,
+    fragmentShader: `varying vec2 u; varying vec3 v1; varying float ph; uniform float t; void main(){ float d=max(0.,1.-length(u)); float n=.72+.28*sin(u.x*5.+t*.7+ph)*cos(u.y*4.-t*.5+u.x*2.); gl_FragColor=vec4(mix(vec3(.78,.86,.7),v1,.25),min(.8,d*1.25)*d*n*.85); }`,
+  }));
   // embers
   const N = 26, pos = [], col = [], ph = [];
   for (const [x, y, z, s, k] of embers) for (let i = 0; i < N; i++) { pos.push(x, y, z); col.push(...new THREE.Color(PAL[k][1]).toArray()); ph.push(Math.random() * 10, s, Math.random() * 6.28); }
@@ -67,8 +74,8 @@ export function buildFx(scene) {
         vec4 m=viewMatrix*vec4(p,1.); gl_Position=projectionMatrix*m; gl_PointSize=clamp(46./-m.z,1.5,6.); c=vec4(color*1.3,(1.-l)*smoothstep(0.,.08,l)); }`,
     fragmentShader: `varying vec4 c; void main(){ float d=length(gl_PointCoord-.5); if(d>.5)discard; gl_FragColor=vec4(c.rgb,c.a*(1.-d*1.6)); }`,
   }));
-  for (const m of [flame, halo, ember]) { m.frustumCulled = false; scene.add(m); }
-  flame.renderOrder = 4; halo.renderOrder = 5; ember.renderOrder = 6;
+  for (const m of [flame, halo, ember, mist]) { m.frustumCulled = false; scene.add(m); }
+  flame.renderOrder = 4; halo.renderOrder = 5; ember.renderOrder = 6; mist.renderOrder = 3;
 
   // banners: one mesh per design (guild mark, or a rank's crest), cloth sway in the vertex shader
   for (const rank of new Set(banners.map(q => q.rank))) {
