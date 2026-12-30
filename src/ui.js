@@ -153,7 +153,7 @@ export async function inspect(m, { step, picture, goTo, onClose }) {
   dlg.style.setProperty('--c', classColor(m.cls));
   dlg.replaceChildren(h('header', {}, h('div', { class: 'ttl' }, h('h2', { id: 'iname' }, m.name), h('p', {}, `Level ${m.level} ${m.race} `, h('b', {}, m.cls), h('span', { class: 'dim', title: RANK_NOTE }, `  ·  ${rankName(m.rank)}`), m.spec && h('span', { class: 'dim' }, `  ·  ${m.spec}`))),
     h('div', { class: 'acts' }, h('button', { type: 'button', class: 'sq', 'aria-label': 'Previous member', onclick: () => step(-1) }, '‹'), h('button', { type: 'button', class: 'sq', 'aria-label': 'Next member', onclick: () => step(1) }, '›'), h('button', { type: 'button', class: 'sq', id: 'iclose', 'aria-label': 'Close', onclick: () => dlg.close() }, '✕'))),
-    bar, body, h('footer', {}, h('button', { type: 'button', class: 'mini', onclick: () => { dlg.close(); goTo(m.id); } }, 'Find in camp'), h('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, 'Official armory page')));
+    bar, body, h('footer', {}, h('button', { type: 'button', class: 'mini', onclick: () => { dlg.close(); goTo(m.id); } }, 'Find in camp'), m.img && h('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, 'Official armory page')));
   dlg.onclose = () => { token++; hideTip(); onClose(); back?.focus?.({ preventScroll: true }); };
   dlg.append(tip); // the dialog sits in the top layer, so its tooltip has to live inside it
   if (!dlg.open) dlg.showModal();
