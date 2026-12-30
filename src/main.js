@@ -222,7 +222,7 @@ const dx = v.x - fit.x, dz = v.z - fit.z, over = Math.hypot(dx / (Math.max(L.hw,
     for (const p of order) {
       const [x, y] = toScreen(p.head); let spot = null;
       // a filtered view has few names, so work harder to fit each one: a little smaller, then nudged
-      if (hot(p) || !on || filter.matches(p.m)) for (const [k, dx, dy] of on || small ? [[1, 0, 0], [0.86, 0, 0], [0.86, 0, -12], [0.86, -14, 0], [0.86, 14, 0], [0.8, 0, 12], [0.8, 0, -24], [0.8, -22, -10], [0.8, 22, -10]] : [[1, 0, 0]]) {
+      if (hot(p) || !on || filter.matches(p.m)) for (const [k, dx, dy] of on || small ? [[1, 0, 0], [0.86, 0, 0], [0.86, 0, -12], [0.86, -14, 0], [0.86, 14, 0], [0.8, 0, 12], [0.8, 0, -24], [0.8, -22, -10], [0.8, 22, -10], ...(on ? [[0.8, 0, -36], [0.8, -34, 0], [0.8, 34, 0], [0.74, -30, -20], [0.74, 30, -20], [0.74, -40, 14], [0.74, 40, 14], [0.74, 0, -48], [0.74, -30, 26], [0.74, 30, 26]] : [])] : [[1, 0, 0]]) {
         const s = big * k, b = [x + dx - p.lw * s / 2, y + dy - p.lh * s - 1, x + dx + p.lw * s / 2, y + dy - 1];
         if (hot(p) || !put.some(o => b[0] < o[2] + 2 && b[2] > o[0] - 2 && b[1] < o[3] && b[3] > o[1])) { spot = { s, b, dx, dy }; break; }
       }
